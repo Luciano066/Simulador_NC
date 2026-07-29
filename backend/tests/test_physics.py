@@ -1,7 +1,10 @@
 import numpy as np
 import pytest
 
+from app.core import geodesics
 from app.core.config import get_cors_origins
+from app.core.geodesics import orbita_massiva_nc
+from app.core.limits import MAX_INTERNAL_SAMPLES
 from app.core.observables import (
     critical_points_legacy,
     dveff_nc_schwarzschild_dr,
@@ -205,3 +208,82 @@ def test_legacy_critical_points_detects_old_plot_minimum() -> None:
 
     assert len(points["minima"]) >= 1
     assert points["minima"][0]["V_eff"] < 0.0
+
+
+def test_legacy_massive_internal_samples_allow_exact_limit() -> None:
+    phi, r, potential, turning_point_reached = orbita_massiva_nc(
+        L=3.0,
+        E=0.1,
+        rst=12.0,
+        norbit=50.0,
+        theta=0.05,
+        n_points=MAX_INTERNAL_SAMPLES,
+    )
+
+    assert len(phi) == MAX_INTERNAL_SAMPLES
+    assert len(r) == MAX_INTERNAL_SAMPLES
+    assert len(potential) == MAX_INTERNAL_SAMPLES
+    assert np.all(np.isfinite(phi))
+    assert np.all(np.isfinite(r))
+    assert np.all(np.isfinite(potential))
+    assert turning_point_reached is False
+
+
+def test_legacy_massive_internal_samples_reject_first_count_above_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_if_allocated(*_args, **_kwargs):
+        pytest.fail("np.linspace must not be called above the internal sample limit")
+
+    monkeypatch.setattr("app.core.geodesics.np.linspace", fail_if_allocated)
+
+    with pytest.raises(ValueError, match=r"requires 50001 internal samples; maximum allowed is 50000"):
+        orbita_massiva_nc(L=3.00007, E=0.1, rst=12.0, norbit=50.0, theta=0.05, n_points=50_000)
+
+
+def test_legacy_initial_turning_point_stops_at_second_turning_point() -> None:
+    u_vals = np.linspace(0.1, 0.5, 101, dtype=np.float64)
+
+    def discriminant(value: float) -> float:
+        return (value - 0.1) * (0.3 - value)
+
+    u, positive_discr, reached, starts = geodesics._legacy_connected_component(
+        u_vals,
+        np.asarray([discriminant(value) for value in u_vals]),
+        discriminant,
+        lambda value: (0.4 - (2.0 * value), 0.4 + (2.0 * abs(value))),
+        np.asarray([], dtype=np.float64),
+        radicand_tolerance=1.0e-8,
+        min_points=2,
+        label="Synthetic orbit",
+    )
+    phi = geodesics._legacy_quadrature_phi(u, positive_discr, 1.0, reached, starts)
+
+    assert starts is True
+    assert reached is True
+    assert u[0] == pytest.approx(0.1)
+    assert u[-1] == pytest.approx(0.3)
+    assert np.count_nonzero(np.isclose(u, u[0], rtol=0.0, atol=1.0e-14)) == 1
+    assert len(phi) == len(u)
+    assert np.all(np.diff(phi) > 0.0)
+
+
+def test_legacy_initial_turning_point_without_second_root_stays_aligned() -> None:
+    u_vals = np.linspace(0.1, 0.5, 101, dtype=np.float64)
+    discr = u_vals - 0.1
+    u, positive_discr, reached, starts = geodesics._legacy_connected_component(
+        u_vals,
+        discr,
+        lambda value: value - 0.1,
+        lambda _value: (1.0, 1.0),
+        np.asarray([], dtype=np.float64),
+        radicand_tolerance=1.0e-8,
+        min_points=2,
+        label="Synthetic orbit",
+    )
+    phi = geodesics._legacy_quadrature_phi(u, positive_discr, 1.0, reached, starts)
+
+    assert starts is True
+    assert reached is False
+    assert len(phi) == len(u)
+    assert np.all(np.diff(phi) > 0.0)
