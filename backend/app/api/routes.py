@@ -35,7 +35,14 @@ from app.core.observables import (
     veff_nc_schwarzschild,
     nc_horizons,
 )
-from app.core.geodesics import orbit_nc_maple, orbit_u_phi, orbit_r_phi_nc, orbita_foton_nc, orbita_massiva_nc
+from app.core.geodesics import (
+    legacy_radicand_tolerance,
+    orbit_nc_maple,
+    orbit_r_phi_nc,
+    orbit_u_phi,
+    orbita_foton_nc,
+    orbita_massiva_nc,
+)
 
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error")
@@ -197,13 +204,23 @@ def _legacy_potential(r: np.ndarray, particle: str, L: float, theta: float) -> n
     raise ValueError("particle must be massive or photon")
 
 
-def _legacy_orbit_diagnostics(r: np.ndarray, V: np.ndarray, energy_level: float) -> dict:
+def _legacy_orbit_diagnostics(
+    r: np.ndarray,
+    V: np.ndarray,
+    energy_level: float,
+    turning_point_reached: bool,
+) -> dict:
+    initial_potential = float(V[0]) if len(V) > 0 else energy_level
+    radicand_tolerance = legacy_radicand_tolerance(energy_level, initial_potential)
     finite = np.isfinite(r) & np.isfinite(V)
     if len(r) == 0 or not np.any(finite):
         return {
             "delta_min": None,
             "delta_max": None,
             "forbidden_fraction": None,
+            "forbidden_points": 0,
+            "turning_point_reached": turning_point_reached,
+            "radicand_tolerance": radicand_tolerance,
             "r_min_orbit": None,
             "r_max_orbit": None,
             "V_min_on_orbit": None,
@@ -214,7 +231,9 @@ def _legacy_orbit_diagnostics(r: np.ndarray, V: np.ndarray, energy_level: float)
     r_finite = r[finite]
     V_finite = V[finite]
     delta = energy_level - V_finite
-    forbidden_fraction = float(np.mean(delta < -1.0e-8))
+    forbidden = delta < -radicand_tolerance
+    forbidden_points = int(np.sum(forbidden))
+    forbidden_fraction = float(np.mean(forbidden))
     warning = (
         "A órbita atravessa região proibida: potencial e órbita podem estar incoerentes."
         if forbidden_fraction > 0.0
@@ -225,6 +244,9 @@ def _legacy_orbit_diagnostics(r: np.ndarray, V: np.ndarray, energy_level: float)
         "delta_min": float(np.min(delta)),
         "delta_max": float(np.max(delta)),
         "forbidden_fraction": forbidden_fraction,
+        "forbidden_points": forbidden_points,
+        "turning_point_reached": turning_point_reached,
+        "radicand_tolerance": radicand_tolerance,
         "r_min_orbit": float(np.min(r_finite)),
         "r_max_orbit": float(np.max(r_finite)),
         "V_min_on_orbit": float(np.min(V_finite)),
@@ -582,7 +604,7 @@ def simulate_nc_legacy(req: SimulateNCLegacyRequest):
 
     try:
         if req.particle == "massive":
-            phi, r, V = orbita_massiva_nc(
+            phi, r, V, turning_point_reached = orbita_massiva_nc(
                 L=req.L,
                 E=req.E,
                 rst=rst,
@@ -591,7 +613,7 @@ def simulate_nc_legacy(req: SimulateNCLegacyRequest):
                 n_points=req.n,
             )
         elif req.particle == "photon":
-            phi, r, V = orbita_foton_nc(
+            phi, r, V, turning_point_reached = orbita_foton_nc(
                 b=req.b,
                 rst=rst,
                 theta=req.theta,
@@ -617,10 +639,16 @@ def simulate_nc_legacy(req: SimulateNCLegacyRequest):
         y = y[:first_invalid]
 
     V = _legacy_potential(r, req.particle, req.L, req.theta)
-    diagnostics = _legacy_orbit_diagnostics(r, V, energy_level)
+    diagnostics = _legacy_orbit_diagnostics(r, V, energy_level, turning_point_reached)
     captured = bool(len(r) > 0 and np.min(r) <= (req.capture_radius * 1.002))
-    returned = bool(len(r) > 2 and not captured and abs(float(r[-1]) - float(r[0])) <= max(1.0e-6, 0.01 * rst))
-    termination_reason = "captured" if captured else "turning_point" if returned else "u_max"
+    returned = bool(req.particle == "massive" and turning_point_reached and not captured)
+    termination_reason = (
+        "captured"
+        if captured
+        else "turning_point"
+        if turning_point_reached
+        else "u_max"
+    )
     v_min, v_max = _finite_min_max(V)
     first_r = float(r[0]) if len(r) else None
     last_r = float(r[-1]) if len(r) else None
