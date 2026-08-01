@@ -66,39 +66,29 @@ export default function App() {
           description="Geodesicas e potencial efetivo no espaco-tempo de Schwarzschild."
           parameters={
             <ParameterPanel
-              p={schwarzschild.p}
+              draftParams={schwarzschild.draftParams}
               setNum={schwarzschild.setNum}
               setStr={schwarzschild.setStr}
               useEnergyParam={schwarzschild.useEnergyParam}
               setUseEnergyParam={schwarzschild.setUseEnergyParam}
-              useEnergyParamForMassive={schwarzschild.useEnergyParamForMassive}
+              draftUseEnergyParamForMassive={schwarzschild.draftUseEnergyParamForMassive}
               autoRange={schwarzschild.autoRange}
               setAutoRange={schwarzschild.setAutoRange}
-              rMinUsed={schwarzschild.rMinUsed}
-              rMaxUsed={schwarzschild.rMaxUsed}
+              draftRMinUsed={schwarzschild.draftRMinUsed}
+              draftRMaxUsed={schwarzschild.draftRMaxUsed}
+              appliedSimulation={schwarzschild.appliedSimulation}
+              hasPendingChanges={schwarzschild.hasPendingChanges}
               orbitLoading={schwarzschild.orbitLoading}
               potentialLoading={schwarzschild.potentialLoading}
               runSimulation={schwarzschild.runSimulation}
               resetDefaults={schwarzschild.resetDefaults}
-              phiMax={schwarzschild.phi_max}
-              b={schwarzschild.b}
-              bcrit={schwarzschild.bcrit}
-              energyParam={schwarzschild.energyParam}
-              energyLabel={schwarzschild.energyLabel}
               orbitErr={schwarzschild.orbitErr}
               potentialErr={schwarzschild.potentialErr}
             />
           }
           potential={
             <PotentialPlot
-              p={schwarzschild.p}
-              veff={schwarzschild.veff}
-              energyParam={schwarzschild.energyParam}
-              energyLabel={schwarzschild.energyLabel}
-              critPoints={schwarzschild.critPoints}
-              potentialStats={schwarzschild.potentialStats}
-              horizon={schwarzschild.horizon}
-              photonSphere={schwarzschild.photonSphere}
+              simulation={schwarzschild.appliedSimulation}
               plotTheme={plotTheme}
               baseLayout={baseLayout}
               axisBase={axisBase}
@@ -106,9 +96,7 @@ export default function App() {
           }
           orbit={
             <OrbitPlot
-              traj={schwarzschild.traj}
-              horizon={schwarzschild.horizon}
-              photonSphere={schwarzschild.photonSphere}
+              simulation={schwarzschild.appliedSimulation}
               plotTheme={plotTheme}
               baseLayout={baseLayout}
               axisBase={axisBase}

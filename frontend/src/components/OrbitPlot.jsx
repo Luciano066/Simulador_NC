@@ -1,7 +1,9 @@
+import { memo } from "react";
 import Plot from "react-plotly.js";
 import { computeRange, downsampleXY } from "../utils/plot";
 
-export function OrbitPlot({ traj, horizon, photonSphere, plotTheme, baseLayout, axisBase }) {
+export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLayout, axisBase }) {
+  const traj = simulation?.orbit;
   const xRaw = traj?.x ?? [];
   const yRaw = traj?.y ?? [];
   const { x: xPlot, y: yPlot } = downsampleXY(xRaw, yRaw, 7000);
@@ -54,33 +56,35 @@ export function OrbitPlot({ traj, horizon, photonSphere, plotTheme, baseLayout, 
             layout={{
               ...baseLayout,
               title: "Orbita classica",
+              uirevision: simulation?.generationId ?? "initial-pending",
               xaxis: { title: "x", range: ranges?.xRange, ...axisBase },
               yaxis: { title: "y", scaleanchor: "x", range: ranges?.yRange, ...axisBase },
               hovermode: "closest",
-              uirevision: "keep-zoom",
-              shapes: [
-                {
-                  type: "circle",
-                  xref: "x",
-                  yref: "y",
-                  x0: -horizon,
-                  y0: -horizon,
-                  x1: horizon,
-                  y1: horizon,
-                  line: { width: 2, dash: "dot", color: plotTheme.accent },
-                  fillcolor: plotTheme.horizonFill,
-                },
-                {
-                  type: "circle",
-                  xref: "x",
-                  yref: "y",
-                  x0: -photonSphere,
-                  y0: -photonSphere,
-                  x1: photonSphere,
-                  y1: photonSphere,
-                  line: { width: 1, dash: "dash", color: plotTheme.grid },
-                },
-              ],
+              shapes: simulation
+                ? [
+                    {
+                      type: "circle",
+                      xref: "x",
+                      yref: "y",
+                      x0: -simulation.horizon,
+                      y0: -simulation.horizon,
+                      x1: simulation.horizon,
+                      y1: simulation.horizon,
+                      line: { width: 2, dash: "dot", color: plotTheme.accent },
+                      fillcolor: plotTheme.horizonFill,
+                    },
+                    {
+                      type: "circle",
+                      xref: "x",
+                      yref: "y",
+                      x0: -simulation.photonSphere,
+                      y0: -simulation.photonSphere,
+                      x1: simulation.photonSphere,
+                      y1: simulation.photonSphere,
+                      line: { width: 1, dash: "dash", color: plotTheme.grid },
+                    },
+                  ]
+                : [],
             }}
             config={{ responsive: true, displaylogo: false }}
             useResizeHandler
@@ -101,4 +105,4 @@ export function OrbitPlot({ traj, horizon, photonSphere, plotTheme, baseLayout, 
       </div>
     </article>
   );
-}
+});
