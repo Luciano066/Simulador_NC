@@ -11,7 +11,7 @@ Modos disponiveis:
 
 - Docker + Docker Compose
 - ou Python 3.12+ para backend
-- ou Node 22.14.0 (veja `.nvmrc`) para frontend
+- ou Node 22.22.2 (veja `.nvmrc`) para frontend
 
 ## Subir tudo com Docker (recomendado)
 
