@@ -41,6 +41,71 @@ export function computeRange(x, y, padFrac = 0.08) {
   return { xRange: [cx - r, cx + r], yRange: [cy - r, cy + r] };
 }
 
+export const MOBILE_MODEBAR_BUTTONS = Object.freeze([
+  Object.freeze(["zoom2d", "pan2d"]),
+  Object.freeze(["autoScale2d", "resetScale2d"]),
+]);
+
+export const ULTRA_NARROW_MODEBAR_BUTTONS = Object.freeze([
+  Object.freeze(["zoom2d", "pan2d"]),
+  Object.freeze(["resetScale2d"]),
+]);
+
+export function getPlotlyConfig(isCompact, overrides = {}, isUltraNarrow = false) {
+  const baseConfig = {
+    ...overrides,
+    responsive: true,
+    displaylogo: false,
+  };
+
+  if (!isCompact) return baseConfig;
+
+  return {
+    ...baseConfig,
+    displayModeBar: true,
+    modeBarButtons: (isUltraNarrow
+      ? ULTRA_NARROW_MODEBAR_BUTTONS
+      : MOBILE_MODEBAR_BUTTONS
+    ).map((group) => [...group]),
+  };
+}
+
+export function getResponsivePlotLayout(layout, isCompact) {
+  if (!isCompact) return layout;
+
+  const responsiveLayout = {
+    ...layout,
+    autosize: true,
+    margin: {
+      ...(layout?.margin ?? {}),
+      l: 42,
+      r: 8,
+      t: 48,
+      b: 40,
+    },
+    ...(layout?.legend
+      ? {
+          legend: {
+            ...layout.legend,
+            y: 0.02,
+            yanchor: "bottom",
+            font: {
+              ...(layout.legend.font ?? {}),
+              size: 10,
+            },
+            itemwidth: 30,
+            maxheight: 0.32,
+          },
+        }
+      : {}),
+  };
+
+  delete responsiveLayout.height;
+  delete responsiveLayout.title;
+
+  return responsiveLayout;
+}
+
 export function compactInternalLegend(plotTheme, side = "right") {
   const isLeft = side === "left";
 

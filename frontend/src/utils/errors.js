@@ -1,3 +1,10 @@
+function summarizeRawError(raw, fallback) {
+  const firstLine = raw.split(/\r?\n/, 1)[0].replace(/^Error:\s*/i, "").trim();
+  if (!firstLine || /<!doctype|<html[\s>]/i.test(firstLine)) return fallback;
+  if (firstLine.length <= 320) return firstLine;
+  return `${firstLine.slice(0, 317)}…`;
+}
+
 export function toFriendlyErrorMessage(error, apiBaseUrl, fallback = "Nao foi possivel concluir a simulacao.") {
   const raw = String(error?.message ?? error ?? "").trim();
   if (!raw) return fallback;
@@ -21,5 +28,5 @@ export function toFriendlyErrorMessage(error, apiBaseUrl, fallback = "Nao foi po
     return "Intervalo invalido: r_min deve ser maior que o horizonte externo r+.";
   }
 
-  return raw;
+  return summarizeRawError(raw, fallback);
 }

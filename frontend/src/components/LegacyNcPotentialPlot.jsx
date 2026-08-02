@@ -57,7 +57,7 @@ function criticalTrace(points, name, symbol, color) {
   };
 }
 
-export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisBase }) {
+export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLayout, axisBase }) {
   const [showFullWell, setShowFullWell] = useState(false);
   const energy = legacyVeff?.meta?.energy_level ?? null;
   const theta = legacyVeff?.meta?.theta ?? null;
@@ -99,6 +99,7 @@ export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisB
         </div>
         {hasPotentialData ? (
           <ResponsivePlot
+              resizeKey={resizeKey}
               data={[
                 {
                   x: rValues,
@@ -167,7 +168,6 @@ export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisB
                   },
                 ],
               }}
-              config={{ responsive: true, displaylogo: false }}
             />
         ) : (
           <div className="graf1 plot-card">

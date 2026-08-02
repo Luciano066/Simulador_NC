@@ -2,7 +2,7 @@ import { memo } from "react";
 import { compactInternalLegend, computeRange, downsampleXY } from "../utils/plot";
 import { ResponsivePlot } from "./ResponsivePlot";
 
-export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLayout, axisBase }) {
+export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTheme, baseLayout, axisBase }) {
   const traj = simulation?.orbit;
   const xRaw = traj?.x ?? [];
   const yRaw = traj?.y ?? [];
@@ -18,6 +18,7 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLa
       <div className="programa" id="titulo2">
         <h3 className="card-heading">Órbita clássica</h3>
         <ResponsivePlot
+            resizeKey={resizeKey}
             data={[
               {
                 x: xPlot,
@@ -86,7 +87,6 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLa
                   ]
                 : [],
             }}
-            config={{ responsive: true, displaylogo: false }}
           />
 
         {traj?.meta && (

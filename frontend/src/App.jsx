@@ -9,21 +9,36 @@ import { ParameterPanel } from "./components/ParameterPanel";
 import { PotentialPlot } from "./components/PotentialPlot";
 import { SimulationLayout } from "./components/SimulationLayout";
 import { useLegacyNcSimulation } from "./hooks/useLegacyNcSimulation";
+import {
+  COMPACT_LANDSCAPE_QUERY,
+  LANDSCAPE_QUERY,
+  NARROW_VIEWPORT_QUERY,
+  STACKED_PLOTS_QUERY,
+  useMediaQuery,
+} from "./hooks/useMediaQuery";
 import { useSchwarzschildSimulation } from "./hooks/useSchwarzschildSimulation";
 
 export default function App() {
   const [activeMode, setActiveMode] = useState("classic");
-  const [collapsedPanels, setCollapsedPanels] = useState({
-    classic: false,
-    legacy: false,
+  const [panelOverrides, setPanelOverrides] = useState({
+    classic: null,
+    legacy: null,
   });
+  const isNarrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
+  const isCompactLandscape = useMediaQuery(COMPACT_LANDSCAPE_QUERY);
+  const plotsStackedByViewport = useMediaQuery(STACKED_PLOTS_QUERY);
+  const isLandscape = useMediaQuery(LANDSCAPE_QUERY);
+  const isMobileLayout = isNarrowViewport || isCompactLandscape;
+  const plotsStacked = plotsStackedByViewport || isCompactLandscape;
+  const classicPanelCollapsed = panelOverrides.classic ?? isMobileLayout;
+  const legacyPanelCollapsed = panelOverrides.legacy ?? isMobileLayout;
   const schwarzschild = useSchwarzschildSimulation();
   const legacy = useLegacyNcSimulation();
 
   const toggleParameterPanel = (mode) => {
-    setCollapsedPanels((current) => ({
+    setPanelOverrides((current) => ({
       ...current,
-      [mode]: !current[mode],
+      [mode]: !(current[mode] ?? isMobileLayout),
     }));
   };
 
@@ -47,12 +62,23 @@ export default function App() {
     () => ({
       paper_bgcolor: plotTheme.paper,
       plot_bgcolor: plotTheme.plot,
-      font: { family: "Roboto, sans-serif", color: plotTheme.text },
-      height: 440,
-      margin: { l: 48, r: 14, t: 46, b: 42 },
+      font: {
+        family: "Roboto, sans-serif",
+        color: plotTheme.text,
+        ...(isMobileLayout ? { size: 11 } : {}),
+      },
+      ...(isMobileLayout
+        ? {
+            autosize: true,
+            margin: { l: 44, r: 8, t: 44, b: 44 },
+          }
+        : {
+            height: 440,
+            margin: { l: 48, r: 14, t: 46, b: 42 },
+          }),
       colorway: [plotTheme.accent, "#4f8cc9", "#10b981"],
     }),
-    [plotTheme],
+    [isMobileLayout, plotTheme],
   );
 
   const axisBase = useMemo(
@@ -60,26 +86,31 @@ export default function App() {
       gridcolor: plotTheme.grid,
       zerolinecolor: plotTheme.grid,
       linecolor: plotTheme.grid,
-      tickfont: { color: plotTheme.text },
-      titlefont: { color: plotTheme.text },
+      tickfont: { color: plotTheme.text, ...(isMobileLayout ? { size: 10 } : {}) },
+      titlefont: { color: plotTheme.text, ...(isMobileLayout ? { size: 11 } : {}) },
       automargin: true,
     }),
-    [plotTheme],
+    [isMobileLayout, plotTheme],
   );
 
   return (
-    <div className="page">
+    <div
+      className={`page ${isMobileLayout ? "is-mobile-layout" : ""}`}
+      data-mobile-layout={isMobileLayout ? "true" : "false"}
+      data-orientation={isLandscape ? "landscape" : "portrait"}
+    >
       <AppHeader />
       <ModeTabs activeMode={activeMode} onChange={setActiveMode} />
 
       {activeMode === "classic" ? (
         <SimulationLayout
           modeId="classic"
+          plotsStacked={plotsStacked}
           title="Schwarzschild clássico"
           description="Geodésicas e potencial efetivo no espaço-tempo de Schwarzschild."
           parameters={
             <ParameterPanel
-              collapsed={collapsedPanels.classic}
+              collapsed={classicPanelCollapsed}
               onToggleCollapsed={() => toggleParameterPanel("classic")}
               draftParams={schwarzschild.draftParams}
               setNum={schwarzschild.setNum}
@@ -104,6 +135,7 @@ export default function App() {
           potential={
             <PotentialPlot
               simulation={schwarzschild.appliedSimulation}
+              resizeKey={`${classicPanelCollapsed}-${isLandscape}`}
               plotTheme={plotTheme}
               baseLayout={baseLayout}
               axisBase={axisBase}
@@ -112,6 +144,7 @@ export default function App() {
           orbit={
             <OrbitPlot
               simulation={schwarzschild.appliedSimulation}
+              resizeKey={`${classicPanelCollapsed}-${isLandscape}`}
               plotTheme={plotTheme}
               baseLayout={baseLayout}
               axisBase={axisBase}
@@ -121,11 +154,12 @@ export default function App() {
       ) : (
         <SimulationLayout
           modeId="legacy"
+          plotsStacked={plotsStacked}
           title="Modelo não comutativo"
           description="Trajetórias e potencial efetivo com correções não comutativas e distribuição de massa espalhada."
           parameters={
             <LegacyNcParameterPanel
-              collapsed={collapsedPanels.legacy}
+              collapsed={legacyPanelCollapsed}
               onToggleCollapsed={() => toggleParameterPanel("legacy")}
               legacyParams={legacy.legacyParams}
               legacyTraj={legacy.legacyTraj}
@@ -146,6 +180,7 @@ export default function App() {
           potential={
             <LegacyNcPotentialPlot
               legacyVeff={legacy.legacyVeff}
+              resizeKey={`${legacyPanelCollapsed}-${isLandscape}`}
               plotTheme={plotTheme}
               baseLayout={baseLayout}
               axisBase={axisBase}
@@ -154,6 +189,7 @@ export default function App() {
           orbit={
             <LegacyNcOrbitPlot
               legacyTraj={legacy.legacyTraj}
+              resizeKey={`${legacyPanelCollapsed}-${isLandscape}`}
               plotTheme={plotTheme}
               baseLayout={baseLayout}
               axisBase={axisBase}

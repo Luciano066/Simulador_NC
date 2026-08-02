@@ -1,3 +1,4 @@
+import { CompactParameterActions } from "./CompactParameterActions";
 import { ErrorMessage } from "./ErrorMessage";
 import { InfoBadge } from "./InfoBadge";
 
@@ -49,10 +50,15 @@ export function LegacyNcParameterPanel({
         </div>
 
         {collapsed && (
-          <div className="panel-compact-status" aria-live="polite" aria-atomic="true">
-            {loading && <span className="status-chip is-loading" role="status">Calculando simulação…</span>}
-            {hasPendingChanges && <span className="status-chip is-pending" role="status">Alterações não aplicadas</span>}
-          </div>
+          <CompactParameterActions
+            loading={loading}
+            hasPendingChanges={hasPendingChanges}
+            errors={[
+              { label: "Órbita não comutativa", message: legacyOrbitErr },
+              { label: "Potencial não comutativo", message: legacyPotentialErr },
+            ]}
+            onGenerate={runLegacySimulation}
+          />
         )}
 
         <div id={contentId} className="parameter-content" hidden={collapsed}>
@@ -115,10 +121,12 @@ export function LegacyNcParameterPanel({
               <small>Usado no foton, com linha 1/b^2</small>
             </label>
 
-            <label className="field">
-              rst automatico
+            <label className="field check-field">
               <input type="checkbox" checked={legacyParams.auto_rst} onChange={setLegacyBool("auto_rst")} />
-              <small>Replica a tabela antiga em funcao de L</small>
+              <span className="check-copy">
+                <span>rst automático</span>
+                <small>Replica a tabela antiga em função de L</small>
+              </span>
             </label>
 
             <label className="field">
@@ -185,14 +193,27 @@ export function LegacyNcParameterPanel({
             </div>
           </div>
 
-        <div className="action-row">
-          <button type="button" onClick={runLegacySimulation} disabled={loading} className="click primary-action">
-            {loading ? "Calculando..." : "Gerar simulacao"}
-          </button>
-          <button type="button" onClick={resetLegacyDefaults} disabled={loading} className="click secondary-action">
-            Restaurar padrao
-          </button>
-        </div>
+        {!collapsed && (
+          <div className="action-row">
+            <button
+              type="button"
+              onClick={runLegacySimulation}
+              disabled={loading}
+              className="click primary-action"
+            >
+              {loading ? "Calculando..." : "Gerar simulacao"}
+            </button>
+            <button type="button" onClick={resetLegacyDefaults} disabled={loading} className="click secondary-action">
+              Restaurar padrao
+            </button>
+          </div>
+        )}
+
+        {!collapsed && loading && (
+          <span className="visually-hidden" role="status" aria-live="polite">
+            Calculando simulação…
+          </span>
+        )}
 
         <div className="preset-row">
           <button type="button" onClick={() => applyLegacyPreset("massive")} disabled={loading} className="mini-button">

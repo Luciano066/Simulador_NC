@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
 import Plotly from "plotly.js/dist/plotly";
 import Plot from "react-plotly.js";
+import {
+  COMPACT_PLOT_QUERY,
+  ULTRA_NARROW_PLOT_QUERY,
+  useMediaQuery,
+} from "../hooks/useMediaQuery";
+import { getPlotlyConfig, getResponsivePlotLayout } from "../utils/plot";
 
 /**
  * Mantém um gráfico Plotly sincronizado com a largura real de seu card.
@@ -13,12 +19,18 @@ export function ResponsivePlot({
   containerClassName = "graf1 plot-card",
   onInitialized,
   onPurge,
+  resizeKey,
+  layout,
+  config,
+  style,
   ...plotProps
 }) {
+  const isCompact = useMediaQuery(COMPACT_PLOT_QUERY);
+  const isUltraNarrow = useMediaQuery(ULTRA_NARROW_PLOT_QUERY);
   const containerRef = useRef(null);
   const graphDivRef = useRef(null);
   const resizeFrameRef = useRef(null);
-  const lastObservedWidthRef = useRef(null);
+  const lastObservedSizeRef = useRef(null);
 
   const scheduleResize = useCallback(() => {
     if (resizeFrameRef.current !== null) {
@@ -63,10 +75,22 @@ export function ResponsivePlot({
     }
 
     const observer = new ResizeObserver(([entry]) => {
-      const width = entry?.contentRect?.width;
-      if (!Number.isFinite(width) || width === lastObservedWidthRef.current) return;
+      const width = Number.isFinite(entry?.contentRect?.width) ? entry.contentRect.width : null;
+      const height = Number.isFinite(entry?.contentRect?.height) ? entry.contentRect.height : null;
+      if (width === null && height === null) return;
 
-      lastObservedWidthRef.current = width;
+      const previous = lastObservedSizeRef.current;
+      const sameWidth = previous && (
+        (width === null && previous.width === null) ||
+        (width !== null && previous.width !== null && Math.abs(width - previous.width) < 0.5)
+      );
+      const sameHeight = previous && (
+        (height === null && previous.height === null) ||
+        (height !== null && previous.height !== null && Math.abs(height - previous.height) < 0.5)
+      );
+      if (sameWidth && sameHeight) return;
+
+      lastObservedSizeRef.current = { width, height };
       scheduleResize();
     });
 
@@ -74,6 +98,10 @@ export function ResponsivePlot({
 
     return () => observer.disconnect();
   }, [scheduleResize]);
+
+  useEffect(() => {
+    scheduleResize();
+  }, [isCompact, isUltraNarrow, resizeKey, scheduleResize]);
 
   useEffect(
     () => () => {
@@ -85,13 +113,25 @@ export function ResponsivePlot({
   );
 
   return (
-    <div ref={containerRef} className={containerClassName}>
+    <div
+      ref={containerRef}
+      className={containerClassName}
+      data-plot-layout={isCompact ? "compact" : "desktop"}
+      data-modebar-layout={isUltraNarrow ? "ultra-narrow" : isCompact ? "compact" : "desktop"}
+    >
       <Plot
         {...plotProps}
+        layout={getResponsivePlotLayout(layout, isCompact)}
+        config={getPlotlyConfig(isCompact, config, isUltraNarrow)}
         onInitialized={handleInitialized}
         onPurge={handlePurge}
         useResizeHandler
-        style={{ width: "100%", ...plotProps.style }}
+        style={{
+          ...style,
+          width: "100%",
+          maxWidth: "100%",
+          ...(isCompact ? { height: "100%" } : {}),
+        }}
       />
     </div>
   );

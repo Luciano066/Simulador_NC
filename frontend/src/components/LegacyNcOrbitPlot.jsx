@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { buildDensityGrid } from "../utils/ncDensity";
 import { compactInternalLegend, computeRange } from "../utils/plot";
+import { ErrorMessage } from "./ErrorMessage";
 import { ResponsivePlot } from "./ResponsivePlot";
 
 function downsampleWithBreaks(x, y, maxPoints = 7000) {
@@ -52,7 +53,7 @@ function circleTrace(radius, count = 160) {
   return { x, y };
 }
 
-export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase }) {
+export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout, axisBase }) {
   const { x: xPlot, y: yPlot } = downsampleWithBreaks(legacyTraj?.x ?? [], legacyTraj?.y ?? [], 7000);
   const finiteTrajectoryPoints = xPlot
     .map((x, index) => ({ x, y: yPlot[index] }))
@@ -124,6 +125,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase 
       <div className="programa">
         <h3 className="card-heading">Órbita não comutativa</h3>
         <ResponsivePlot
+            resizeKey={resizeKey}
             data={[
               {
                 x: densityGrid.x,
@@ -180,7 +182,6 @@ export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase 
               uirevision: "keep-zoom",
               shapes: [captureCircle, massCircle].filter(Boolean),
             }}
-            config={{ responsive: true, displaylogo: false }}
           />
 
         {legacyTraj?.meta && (
@@ -200,7 +201,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase 
           </div>
         )}
 
-        {warning ? <div className="error">Diagnostico: {warning}</div> : null}
+        <ErrorMessage label="Diagnóstico" message={warning} />
       </div>
     </article>
   );

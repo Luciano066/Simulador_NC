@@ -2,7 +2,7 @@ import { memo } from "react";
 import { compactInternalLegend } from "../utils/plot";
 import { ResponsivePlot } from "./ResponsivePlot";
 
-export const PotentialPlot = memo(function PotentialPlot({ simulation, plotTheme, baseLayout, axisBase }) {
+export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey, plotTheme, baseLayout, axisBase }) {
   const veff = simulation?.potential;
   const energyParam = simulation?.energyParam;
   const energyLabel = simulation?.energyLabel;
@@ -14,6 +14,7 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, plotTheme
       <div className="programa">
         <h3 className="card-heading">Potencial efetivo clássico</h3>
         <ResponsivePlot
+            resizeKey={resizeKey}
             data={[
               {
                 x: veff?.r ?? [],
@@ -79,7 +80,6 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, plotTheme
                   ]
                 : [],
             }}
-            config={{ responsive: true, displaylogo: false }}
           />
 
         {veff && (

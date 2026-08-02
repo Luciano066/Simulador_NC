@@ -1,3 +1,4 @@
+import { CompactParameterActions } from "./CompactParameterActions";
 import { ErrorMessage } from "./ErrorMessage";
 import { InfoBadge } from "./InfoBadge";
 
@@ -52,12 +53,15 @@ export function ParameterPanel({
         </div>
 
         {collapsed && (
-          <div className="panel-compact-status" aria-live="polite" aria-atomic="true">
-            {loading && <span className="status-chip is-loading" role="status">Calculando simulação…</span>}
-            {hasPendingChanges && (
-              <span className="status-chip is-pending" role="status">Alterações não aplicadas</span>
-            )}
-          </div>
+          <CompactParameterActions
+            loading={loading}
+            hasPendingChanges={hasPendingChanges}
+            errors={[
+              { label: "Órbita", message: orbitErr },
+              { label: "Potencial", message: potentialErr },
+            ]}
+            onGenerate={runSimulation}
+          />
         )}
 
         <div id={contentId} className="parameter-content" hidden={collapsed}>
@@ -199,14 +203,27 @@ export function ParameterPanel({
             </div>
           </div>
 
-          <div className="action-row">
-            <button type="button" onClick={runSimulation} disabled={loading} className="click primary-action">
-              {loading ? "Calculando..." : "Gerar simulacao"}
-            </button>
-            <button type="button" onClick={resetDefaults} disabled={loading} className="click secondary-action">
-              Restaurar padrao
-            </button>
-          </div>
+          {!collapsed && (
+            <div className="action-row">
+              <button
+                type="button"
+                onClick={runSimulation}
+                disabled={loading}
+                className="click primary-action"
+              >
+                {loading ? "Calculando..." : "Gerar simulacao"}
+              </button>
+              <button type="button" onClick={resetDefaults} disabled={loading} className="click secondary-action">
+                Restaurar padrao
+              </button>
+            </div>
+          )}
+
+          {!collapsed && loading && (
+            <span className="visually-hidden" role="status" aria-live="polite">
+              Calculando simulação…
+            </span>
+          )}
 
           {hasPendingChanges && (
             <p className="note" role="status" data-testid="pending-changes">
