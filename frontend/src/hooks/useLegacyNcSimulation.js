@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveApiBaseUrl } from "../api/client";
 import { simulateOrbitNCLegacy } from "../api/simulate_nc_legacy";
 import { fetchVeffNCLegacy } from "../api/veff_nc_legacy";
@@ -38,6 +38,9 @@ const PRESETS = {
     n_veff: 50000,
   },
 };
+
+const EMPTY_ERRORS = Object.freeze({ orbit: "", potential: "" });
+const IDLE_LOADING = Object.freeze({ orbit: false, potential: false });
 
 function minMax(values) {
   let min = Infinity;
@@ -121,14 +124,76 @@ function legacyPayload(params, extra = {}) {
   return payload;
 }
 
+function validateLegacyParams(params) {
+  let commonError = "";
+
+  if (!Number.isFinite(params.theta) || params.theta <= 0) {
+    commonError = "Theta invalido. Use theta > 0.";
+  } else if (!Number.isFinite(params.L) || params.L <= 0) {
+    commonError = "Momento angular invalido. Use L > 0.";
+  } else if (!Number.isFinite(params.b) || params.b <= 0) {
+    commonError = "Parametro de impacto invalido. Use b > 0.";
+  } else if (!params.auto_rst && (!Number.isFinite(params.rst) || params.rst <= 0)) {
+    commonError = "rst invalido. Use rst > 0 ou ative rst automatico.";
+  }
+
+  if (commonError) return { orbit: commonError, potential: commonError };
+
+  let orbit = "";
+  let potential = "";
+
+  if (!Number.isFinite(params.E)) {
+    orbit = "Energia invalida.";
+  } else if (!Number.isFinite(params.norbit) || params.norbit <= 0) {
+    orbit = "norbit invalido. Use norbit > 0.";
+  } else if (!Number.isFinite(params.capture_radius) || params.capture_radius <= 0) {
+    orbit = "Raio de captura invalido. Use capture_radius > 0.";
+  } else if (!Number.isInteger(params.n) || params.n < 100) {
+    orbit = "Numero de pontos da orbita invalido. Use um inteiro n >= 100.";
+  }
+
+  if (!Number.isFinite(params.r_min) || params.r_min <= 0) {
+    potential = "r_min invalido. Use r_min > 0.";
+  } else if (!Number.isInteger(params.n_veff) || params.n_veff < 10) {
+    potential = "Numero de pontos do potencial invalido. Use um inteiro n_veff >= 10.";
+  }
+
+  return { orbit, potential };
+}
+
+function isValidLegacyOrbit(result) {
+  const arrays = [result?.phi, result?.r, result?.V_eff, result?.x, result?.y];
+  if (!arrays.every(Array.isArray) || typeof result?.meta !== "object" || result.meta === null) return false;
+  const length = result.x.length;
+  if (length === 0 || arrays.some((values) => values.length !== length)) return false;
+  return Array.from({ length }, (_, index) => index).every((index) =>
+    result.r[index] > 0 && arrays.every((values) => Number.isFinite(values[index])),
+  );
+}
+
+function isValidLegacyPotential(result) {
+  if (!Array.isArray(result?.r) || !Array.isArray(result?.V_eff) || typeof result?.meta !== "object" || result.meta === null) {
+    return false;
+  }
+  if (result.r.length === 0 || result.r.length !== result.V_eff.length) return false;
+  return result.r.every((radius, index) => radius > 0 && Number.isFinite(radius) && Number.isFinite(result.V_eff[index]));
+}
+
+function sameLegacyParams(left, right) {
+  return Object.keys(PRESETS.massive).every((key) => Object.is(left[key], right[key]));
+}
+
 export function useLegacyNcSimulation() {
-  const [legacyParams, setLegacyParams] = useState(PRESETS.massive);
-  const [legacyTraj, setLegacyTraj] = useState(null);
-  const [legacyVeff, setLegacyVeff] = useState(null);
-  const [legacyOrbitErr, setLegacyOrbitErr] = useState("");
-  const [legacyPotentialErr, setLegacyPotentialErr] = useState("");
-  const [legacyOrbitLoading, setLegacyOrbitLoading] = useState(false);
-  const [legacyPotentialLoading, setLegacyPotentialLoading] = useState(false);
+  const [legacyParams, setLegacyParams] = useState(() => ({ ...PRESETS.massive }));
+  const [legacyResults, setLegacyResults] = useState({ trajectory: null, potential: null });
+  const [appliedLegacyParams, setAppliedLegacyParams] = useState(null);
+  const [errors, setErrors] = useState(EMPTY_ERRORS);
+  const [loading, setLoading] = useState(IDLE_LOADING);
+  const latestGenerationRef = useRef(0);
+  const initialRunStartedRef = useRef(false);
+
+  const legacyTraj = legacyResults.trajectory;
+  const legacyVeff = legacyResults.potential;
 
   const setLegacyNum = (key) => (event) => {
     setLegacyParams((state) => ({ ...state, [key]: Number(event.target.value) }));
@@ -141,123 +206,109 @@ export function useLegacyNcSimulation() {
   };
 
   function applyLegacyPreset(preset) {
-    setLegacyParams(PRESETS[preset] ?? PRESETS.massive);
+    setLegacyParams({ ...(PRESETS[preset] ?? PRESETS.massive) });
   }
 
-  function validateCommon(setError) {
-    if (!Number.isFinite(legacyParams.theta) || legacyParams.theta <= 0) {
-      setError("Theta invalido. Use theta > 0.");
-      return false;
-    }
-    if (!Number.isFinite(legacyParams.L) || legacyParams.L <= 0) {
-      setError("Momento angular invalido. Use L > 0.");
-      return false;
-    }
-    if (!Number.isFinite(legacyParams.b) || legacyParams.b <= 0) {
-      setError("Parametro de impacto invalido. Use b > 0.");
-      return false;
-    }
-    if (!legacyParams.auto_rst && (!Number.isFinite(legacyParams.rst) || legacyParams.rst <= 0)) {
-      setError("rst invalido. Use rst > 0 ou ative rst automatico.");
-      return false;
-    }
-    return true;
-  }
-
-  async function runLegacyOrbit() {
-    setLegacyOrbitErr("");
-    if (!validateCommon(setLegacyOrbitErr)) return;
-    if (!Number.isFinite(legacyParams.E)) {
-      setLegacyOrbitErr("Energia invalida.");
-      return;
-    }
-    if (!Number.isFinite(legacyParams.capture_radius) || legacyParams.capture_radius <= 0) {
-      setLegacyOrbitErr("Raio de captura invalido. Use capture_radius > 0.");
-      return;
-    }
-    if (!Number.isFinite(legacyParams.n) || legacyParams.n < 100) {
-      setLegacyOrbitErr("Numero de pontos da orbita invalido. Use n >= 100.");
-      return;
+  const runLegacySimulation = useCallback(async () => {
+    const generationId = ++latestGenerationRef.current;
+    const paramsSnapshot = Object.freeze({ ...legacyParams });
+    const validationErrors = validateLegacyParams(paramsSnapshot);
+    if (validationErrors.orbit || validationErrors.potential) {
+      setErrors(validationErrors);
+      setLoading(IDLE_LOADING);
+      return { status: "validation-error", generationId };
     }
 
-    setLegacyOrbitLoading(true);
+    setErrors(EMPTY_ERRORS);
+    setLoading({ orbit: true, potential: true });
+
+    let orbitResult = null;
+    let potentialResult = null;
+    let orbitError = "";
+    let potentialError = "";
+
+    const orbitPayload = legacyPayload(paramsSnapshot, {
+      norbit: paramsSnapshot.norbit,
+      capture_radius: paramsSnapshot.capture_radius,
+      n: paramsSnapshot.n,
+    });
+    console.info("SI-NC nc-legado orbit payload", orbitPayload);
+
     try {
-      const payload = legacyPayload(legacyParams, {
-        norbit: legacyParams.norbit,
-        capture_radius: legacyParams.capture_radius,
-        n: legacyParams.n,
-      });
-      console.info("SI-NC nc-legado orbit payload", payload);
-      const result = await simulateOrbitNCLegacy(payload);
+      const result = await simulateOrbitNCLegacy(orbitPayload);
+      if (generationId !== latestGenerationRef.current) return { status: "stale", generationId };
+      if (!isValidLegacyOrbit(result)) throw new Error("Resposta inválida recebida ao calcular a órbita não comutativa.");
       logLegacyResponse("orbit response", result);
-      setLegacyTraj(result);
-      await runLegacyPotential(result);
+      orbitResult = result;
     } catch (error) {
-      setLegacyOrbitErr(toFriendlyErrorMessage(error, API_BASE_URL, "Falha ao calcular orbita NC TCC/legado."));
-      setLegacyTraj(null);
-    } finally {
-      setLegacyOrbitLoading(false);
-    }
-  }
-
-  async function runLegacyPotential(orbitForRange = legacyTraj) {
-    setLegacyPotentialErr("");
-    if (!validateCommon(setLegacyPotentialErr)) return;
-    if (!Number.isFinite(legacyParams.r_min) || legacyParams.r_min <= 0) {
-      setLegacyPotentialErr("r_min invalido. Use r_min > 0.");
-      return;
-    }
-    if (!Number.isFinite(legacyParams.n_veff) || legacyParams.n_veff < 10) {
-      setLegacyPotentialErr("Numero de pontos do potencial invalido. Use n_veff >= 10.");
-      return;
+      if (generationId !== latestGenerationRef.current) return { status: "stale", generationId };
+      console.error("SI-NC nc-legado orbit request failed", error);
+      orbitError = toFriendlyErrorMessage(error, API_BASE_URL, "Falha ao calcular a órbita não comutativa.");
     }
 
-    setLegacyPotentialLoading(true);
+    const potentialPayload = legacyPayload(paramsSnapshot, {
+      r_min: paramsSnapshot.r_min,
+      ...potentialRangeFromOrbit(paramsSnapshot, orbitResult),
+      n: paramsSnapshot.n_veff,
+    });
+    console.info("SI-NC nc-legado potential payload", potentialPayload);
+
     try {
-      const payload = legacyPayload(legacyParams, {
-        r_min: legacyParams.r_min,
-        ...potentialRangeFromOrbit(legacyParams, orbitForRange),
-        n: legacyParams.n_veff,
-      });
-      console.info("SI-NC nc-legado potential payload", payload);
-      const result = await fetchVeffNCLegacy(payload);
+      const result = await fetchVeffNCLegacy(potentialPayload);
+      if (generationId !== latestGenerationRef.current) return { status: "stale", generationId };
+      if (!isValidLegacyPotential(result)) throw new Error("Resposta inválida recebida ao calcular o potencial não comutativo.");
       logLegacyResponse("potential response", result);
-      setLegacyVeff(result);
+      potentialResult = result;
     } catch (error) {
-      setLegacyPotentialErr(toFriendlyErrorMessage(error, API_BASE_URL, "Falha ao calcular potencial NC TCC/legado."));
-      setLegacyVeff(null);
-    } finally {
-      setLegacyPotentialLoading(false);
+      if (generationId !== latestGenerationRef.current) return { status: "stale", generationId };
+      console.error("SI-NC nc-legado potential request failed", error);
+      potentialError = toFriendlyErrorMessage(error, API_BASE_URL, "Falha ao calcular o potencial não comutativo.");
     }
-  }
+
+    if (generationId !== latestGenerationRef.current) return { status: "stale", generationId };
+
+    setErrors({ orbit: orbitError, potential: potentialError });
+    setLoading(IDLE_LOADING);
+
+    if (orbitResult && potentialResult) {
+      setLegacyResults({ trajectory: orbitResult, potential: potentialResult });
+      setAppliedLegacyParams(paramsSnapshot);
+    }
+
+    return {
+      status: orbitResult && potentialResult ? "applied" : "partial-error",
+      generationId,
+    };
+  }, [legacyParams]);
 
   useEffect(() => {
-    void runLegacyOrbit();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function runLegacySimulation() {
-    void runLegacyOrbit();
-  }
+    if (initialRunStartedRef.current) return;
+    initialRunStartedRef.current = true;
+    queueMicrotask(() => void runLegacySimulation());
+  }, [runLegacySimulation]);
 
   function resetLegacyDefaults() {
-    setLegacyParams(PRESETS.massive);
+    setLegacyParams({ ...PRESETS.massive });
   }
+
+  const legacyHasPendingChanges = useMemo(
+    () => !sameLegacyParams(legacyParams, appliedLegacyParams ?? PRESETS.massive),
+    [appliedLegacyParams, legacyParams],
+  );
 
   return {
     legacyParams,
     legacyTraj,
     legacyVeff,
-    legacyOrbitErr,
-    legacyPotentialErr,
-    legacyOrbitLoading,
-    legacyPotentialLoading,
+    legacyOrbitErr: errors.orbit,
+    legacyPotentialErr: errors.potential,
+    legacyOrbitLoading: loading.orbit,
+    legacyPotentialLoading: loading.potential,
+    legacyHasPendingChanges,
     setLegacyNum,
     setLegacyStr,
     setLegacyBool,
     applyLegacyPreset,
-    runLegacyOrbit,
-    runLegacyPotential,
     runLegacySimulation,
     resetLegacyDefaults,
   };

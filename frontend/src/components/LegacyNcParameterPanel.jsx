@@ -2,6 +2,8 @@ import { ErrorMessage } from "./ErrorMessage";
 import { InfoBadge } from "./InfoBadge";
 
 export function LegacyNcParameterPanel({
+  collapsed = false,
+  onToggleCollapsed,
   legacyParams,
   legacyTraj,
   legacyVeff,
@@ -10,30 +12,52 @@ export function LegacyNcParameterPanel({
   setLegacyBool,
   applyLegacyPreset,
   runLegacySimulation,
-  runLegacyPotential,
   resetLegacyDefaults,
   legacyOrbitLoading,
   legacyPotentialLoading,
   legacyOrbitErr,
   legacyPotentialErr,
+  hasPendingChanges,
 }) {
   const rst = legacyTraj?.meta?.rst ?? legacyVeff?.meta?.rst ?? legacyParams.rst;
   const energy = legacyTraj?.meta?.energy_level ?? legacyVeff?.meta?.energy_level ?? null;
   const loading = legacyOrbitLoading || legacyPotentialLoading;
+  const contentId = "legacy-parameters-content";
+  const hasError = Boolean(legacyOrbitErr || legacyPotentialErr);
 
   return (
-    <article className="parameter-card">
+    <article className={`parameter-card ${collapsed ? "is-collapsed" : ""}`} aria-busy={loading}>
       <div className="programa">
         <div className="card-title-row">
           <div>
             <p className="eyebrow">Entrada</p>
-            <h5>Parametros</h5>
+            <h3 className="card-heading">Parâmetros</h3>
           </div>
-          <InfoBadge tone="accent">NC legado</InfoBadge>
+          <div className="panel-header-actions">
+            <InfoBadge tone="accent">NC</InfoBadge>
+            <button
+              type="button"
+              className="panel-toggle"
+              aria-expanded={!collapsed}
+              aria-controls={contentId}
+              onClick={onToggleCollapsed}
+            >
+              {collapsed ? "Mostrar parâmetros" : "Ocultar parâmetros"}
+              <span aria-hidden="true">{collapsed ? "▾" : "▴"}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="input">
-          <div className="input-grid">
+        {collapsed && (
+          <div className="panel-compact-status" aria-live="polite" aria-atomic="true">
+            {loading && <span className="status-chip is-loading" role="status">Calculando simulação…</span>}
+            {hasPendingChanges && <span className="status-chip is-pending" role="status">Alterações não aplicadas</span>}
+          </div>
+        )}
+
+        <div id={contentId} className="parameter-content" hidden={collapsed}>
+          <div className="input">
+            <div className="input-grid">
             <label className="field">
               Tipo
               <select className="css-input" value={legacyParams.particle} onChange={setLegacyStr("particle")}>
@@ -52,6 +76,7 @@ export function LegacyNcParameterPanel({
                 onChange={setLegacyNum("theta")}
               />
               <input
+                aria-label="Parâmetro theta (controle deslizante)"
                 className="range-input"
                 type="range"
                 min="0.001"
@@ -65,7 +90,16 @@ export function LegacyNcParameterPanel({
             <label className="field">
               Momento angular (L)
               <input className="css-input" type="number" step="0.01" value={legacyParams.L} onChange={setLegacyNum("L")} />
-              <input className="range-input" type="range" min="0.1" max="10" step="0.01" value={legacyParams.L} onChange={setLegacyNum("L")} />
+              <input
+                aria-label="Momento angular (controle deslizante)"
+                className="range-input"
+                type="range"
+                min="0.1"
+                max="10"
+                step="0.01"
+                value={legacyParams.L}
+                onChange={setLegacyNum("L")}
+              />
               <small>Usado na particula massiva</small>
             </label>
 
@@ -148,29 +182,32 @@ export function LegacyNcParameterPanel({
                 onChange={setLegacyNum("n_veff")}
               />
             </label>
+            </div>
           </div>
-        </div>
 
         <div className="action-row">
-          <button onClick={runLegacySimulation} disabled={loading} className="click primary-action">
+          <button type="button" onClick={runLegacySimulation} disabled={loading} className="click primary-action">
             {loading ? "Calculando..." : "Gerar simulacao"}
           </button>
-          <button onClick={resetLegacyDefaults} disabled={loading} className="click secondary-action">
+          <button type="button" onClick={resetLegacyDefaults} disabled={loading} className="click secondary-action">
             Restaurar padrao
           </button>
         </div>
 
         <div className="preset-row">
-          <button onClick={() => applyLegacyPreset("massive")} className="mini-button">
+          <button type="button" onClick={() => applyLegacyPreset("massive")} disabled={loading} className="mini-button">
             Massivo
           </button>
-          <button onClick={() => applyLegacyPreset("photon")} className="mini-button">
+          <button type="button" onClick={() => applyLegacyPreset("photon")} disabled={loading} className="mini-button">
             Foton
           </button>
-          <button onClick={runLegacyPotential} disabled={legacyPotentialLoading} className="mini-button">
-            Atualizar potencial
-          </button>
         </div>
+
+        {hasPendingChanges && (
+          <p className="note" role="status" data-testid="legacy-pending-changes">
+            Há alterações não aplicadas. Clique em Gerar simulação.
+          </p>
+        )}
 
         <div className="valor">
           rst = <strong>{Number.isFinite(rst) ? Number(rst).toFixed(3) : "auto"}</strong>
@@ -180,8 +217,14 @@ export function LegacyNcParameterPanel({
           ) : null}
         </div>
 
-        <ErrorMessage label="Orbita NC TCC/legado" message={legacyOrbitErr} />
-        <ErrorMessage label="Potencial NC TCC/legado" message={legacyPotentialErr} />
+        </div>
+
+        {hasError && (
+          <div className="panel-errors">
+            <ErrorMessage label="Órbita não comutativa" message={legacyOrbitErr} />
+            <ErrorMessage label="Potencial não comutativo" message={legacyPotentialErr} />
+          </div>
+        )}
       </div>
     </article>
   );

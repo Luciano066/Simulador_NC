@@ -40,3 +40,25 @@ export function computeRange(x, y, padFrac = 0.08) {
 
   return { xRange: [cx - r, cx + r], yRange: [cy - r, cy + r] };
 }
+
+export function compactInternalLegend(plotTheme, side = "right") {
+  const isLeft = side === "left";
+
+  return {
+    orientation: "v",
+    xref: "paper",
+    yref: "paper",
+    x: isLeft ? 0.02 : 0.98,
+    y: 0.98,
+    xanchor: isLeft ? "left" : "right",
+    yanchor: "top",
+    bgcolor: "rgba(15, 23, 42, 0.86)",
+    bordercolor: "rgba(148, 163, 184, 0.34)",
+    borderwidth: 1,
+    font: { size: 11, color: plotTheme?.text ?? "#e5e7eb" },
+    itemsizing: "constant",
+    itemwidth: 30,
+    tracegroupgap: 0,
+    maxheight: 0.38,
+  };
+}

@@ -17,6 +17,10 @@ vi.mock("./api/veff", () => ({
   fetchVeff: vi.fn(),
 }));
 
+vi.mock("plotly.js/dist/plotly", () => ({
+  default: { Plots: { resize: vi.fn() } },
+}));
+
 vi.mock("./hooks/useLegacyNcSimulation", () => ({
   useLegacyNcSimulation: () => ({}),
 }));
@@ -102,6 +106,49 @@ describe("simulacao classica atomica", () => {
     expect(potential.data.find((trace) => trace.name === "U_eff(r)").y).toEqual([1, 1.1, 1.2]);
     expect(orbit.data.find((trace) => trace.name === "trajetoria").x).toEqual([0, 1]);
     expect(potential.layout.shapes.map((shape) => shape.x0)).toEqual([2, 3]);
+  });
+
+  it("mantém as legendas clássicas compactas dentro dos gráficos", async () => {
+    render(<App />);
+    await waitForInitialSimulation();
+
+    const potential = readPlot("potential-plot");
+    const orbit = readPlot("orbit-plot");
+
+    expect(potential.layout.legend).toMatchObject({
+      orientation: "v",
+      x: 0.98,
+      y: 0.98,
+      xanchor: "right",
+      yanchor: "top",
+      bgcolor: "rgba(15, 23, 42, 0.86)",
+      borderwidth: 1,
+      font: { size: 11, color: "#e5e7eb" },
+      itemsizing: "constant",
+      itemwidth: 30,
+    });
+    expect(orbit.layout.legend).toMatchObject({
+      orientation: "v",
+      x: 0.02,
+      y: 0.98,
+      xanchor: "left",
+      yanchor: "top",
+      bgcolor: "rgba(15, 23, 42, 0.86)",
+      font: { size: 11, color: "#e5e7eb" },
+    });
+
+    for (const plot of [potential, orbit]) {
+      expect(plot.layout.legend.x).toBeGreaterThanOrEqual(0);
+      expect(plot.layout.legend.x).toBeLessThanOrEqual(1);
+      expect(plot.layout.legend.y).toBeGreaterThanOrEqual(0);
+      expect(plot.layout.legend.y).toBeLessThanOrEqual(1);
+      expect(plot.layout.margin).toEqual({ l: 48, r: 14, t: 46, b: 42 });
+      expect(plot.layout.xaxis.automargin).toBe(true);
+      expect(plot.layout.yaxis.automargin).toBe(true);
+    }
+
+    expect(potential.data.map((trace) => trace.name)).toEqual(expect.arrayContaining(["U_eff(r)", "Ebar", "extremos"]));
+    expect(orbit.data.map((trace) => trace.name)).toEqual(["trajetoria", "inicio", "fim", "BH"]);
   });
 
   it("editar M altera apenas o campo, sem mover horizonte, esfera ou fazer requisicoes", async () => {

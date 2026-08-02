@@ -1,6 +1,6 @@
 import { memo } from "react";
-import Plot from "react-plotly.js";
-import { computeRange, downsampleXY } from "../utils/plot";
+import { compactInternalLegend, computeRange, downsampleXY } from "../utils/plot";
+import { ResponsivePlot } from "./ResponsivePlot";
 
 export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLayout, axisBase }) {
   const traj = simulation?.orbit;
@@ -16,9 +16,8 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLa
   return (
     <article>
       <div className="programa" id="titulo2">
-        <h5>Orbita classica</h5>
-        <div className="graf1 plot-card">
-          <Plot
+        <h3 className="card-heading">Órbita clássica</h3>
+        <ResponsivePlot
             data={[
               {
                 x: xPlot,
@@ -55,8 +54,9 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLa
             ]}
             layout={{
               ...baseLayout,
-              title: "Orbita classica",
+              title: "Órbita clássica",
               uirevision: simulation?.generationId ?? "initial-pending",
+              legend: compactInternalLegend(plotTheme, "left"),
               xaxis: { title: "x", range: ranges?.xRange, ...axisBase },
               yaxis: { title: "y", scaleanchor: "x", range: ranges?.yRange, ...axisBase },
               hovermode: "closest",
@@ -87,10 +87,7 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLa
                 : [],
             }}
             config={{ responsive: true, displaylogo: false }}
-            useResizeHandler
-            style={{ width: "100%" }}
           />
-        </div>
 
         {traj?.meta && (
           <div className="valor">
@@ -100,7 +97,7 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, plotTheme, baseLa
         )}
 
         <p className="note">
-          Horizonte (2M) sombreado; esfera de fotons (3M) tracejada; inicio/fim marcados.
+          Horizonte (2M) sombreado; esfera de fótons (3M) tracejada; início/fim marcados.
         </p>
       </div>
     </article>

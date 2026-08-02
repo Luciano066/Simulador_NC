@@ -13,8 +13,19 @@ import { useSchwarzschildSimulation } from "./hooks/useSchwarzschildSimulation";
 
 export default function App() {
   const [activeMode, setActiveMode] = useState("classic");
+  const [collapsedPanels, setCollapsedPanels] = useState({
+    classic: false,
+    legacy: false,
+  });
   const schwarzschild = useSchwarzschildSimulation();
   const legacy = useLegacyNcSimulation();
+
+  const toggleParameterPanel = (mode) => {
+    setCollapsedPanels((current) => ({
+      ...current,
+      [mode]: !current[mode],
+    }));
+  };
 
   useEffect(() => {
     document.body.classList.add("dark-mode");
@@ -37,8 +48,8 @@ export default function App() {
       paper_bgcolor: plotTheme.paper,
       plot_bgcolor: plotTheme.plot,
       font: { family: "Roboto, sans-serif", color: plotTheme.text },
-      height: 520,
-      margin: { l: 60, r: 30, t: 50, b: 50 },
+      height: 440,
+      margin: { l: 48, r: 14, t: 46, b: 42 },
       colorway: [plotTheme.accent, "#4f8cc9", "#10b981"],
     }),
     [plotTheme],
@@ -51,6 +62,7 @@ export default function App() {
       linecolor: plotTheme.grid,
       tickfont: { color: plotTheme.text },
       titlefont: { color: plotTheme.text },
+      automargin: true,
     }),
     [plotTheme],
   );
@@ -62,10 +74,13 @@ export default function App() {
 
       {activeMode === "classic" ? (
         <SimulationLayout
-          title="Schwarzschild classico"
-          description="Geodesicas e potencial efetivo no espaco-tempo de Schwarzschild."
+          modeId="classic"
+          title="Schwarzschild clássico"
+          description="Geodésicas e potencial efetivo no espaço-tempo de Schwarzschild."
           parameters={
             <ParameterPanel
+              collapsed={collapsedPanels.classic}
+              onToggleCollapsed={() => toggleParameterPanel("classic")}
               draftParams={schwarzschild.draftParams}
               setNum={schwarzschild.setNum}
               setStr={schwarzschild.setStr}
@@ -105,10 +120,13 @@ export default function App() {
         />
       ) : (
         <SimulationLayout
-          title="Buraco negro NC - TCC/legado"
-          description="Modelo nao comutativo legado com potencial polinomial e densidade de massa espalhada."
+          modeId="legacy"
+          title="Modelo não comutativo"
+          description="Trajetórias e potencial efetivo com correções não comutativas e distribuição de massa espalhada."
           parameters={
             <LegacyNcParameterPanel
+              collapsed={collapsedPanels.legacy}
+              onToggleCollapsed={() => toggleParameterPanel("legacy")}
               legacyParams={legacy.legacyParams}
               legacyTraj={legacy.legacyTraj}
               legacyVeff={legacy.legacyVeff}
@@ -117,12 +135,12 @@ export default function App() {
               setLegacyBool={legacy.setLegacyBool}
               applyLegacyPreset={legacy.applyLegacyPreset}
               runLegacySimulation={legacy.runLegacySimulation}
-              runLegacyPotential={legacy.runLegacyPotential}
               resetLegacyDefaults={legacy.resetLegacyDefaults}
               legacyOrbitLoading={legacy.legacyOrbitLoading}
               legacyPotentialLoading={legacy.legacyPotentialLoading}
               legacyOrbitErr={legacy.legacyOrbitErr}
               legacyPotentialErr={legacy.legacyPotentialErr}
+              hasPendingChanges={legacy.legacyHasPendingChanges}
             />
           }
           potential={

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import Plot from "react-plotly.js";
 import { buildDensityGrid } from "../utils/ncDensity";
-import { computeRange } from "../utils/plot";
+import { compactInternalLegend, computeRange } from "../utils/plot";
+import { ResponsivePlot } from "./ResponsivePlot";
 
 function downsampleWithBreaks(x, y, maxPoints = 7000) {
   const n = Math.min(x.length, y.length);
@@ -54,6 +54,12 @@ function circleTrace(radius, count = 160) {
 
 export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase }) {
   const { x: xPlot, y: yPlot } = downsampleWithBreaks(legacyTraj?.x ?? [], legacyTraj?.y ?? [], 7000);
+  const finiteTrajectoryPoints = xPlot
+    .map((x, index) => ({ x, y: yPlot[index] }))
+    .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+  const hasTrajectoryData =
+    finiteTrajectoryPoints.length > 0 &&
+    finiteTrajectoryPoints.every((point) => Math.hypot(point.x, point.y) > 0);
   const theta = legacyTraj?.meta?.theta ?? null;
   const massConcentrationRadius = Number.isFinite(theta) ? 3.0 * Math.sqrt(theta) : null;
   const densityRangeRadius = Math.max(
@@ -100,12 +106,24 @@ export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase 
       }
     : null;
 
+  if (!hasTrajectoryData) {
+    return (
+      <article>
+        <div className="programa">
+          <h3 className="card-heading">Órbita não comutativa</h3>
+          <div className="graf1 plot-card">
+            <div className="empty-plot">Nenhuma trajetória calculada ainda. Clique em Gerar simulação.</div>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article>
       <div className="programa">
-        <h5>Orbita NC TCC/legado</h5>
-        <div className="graf1 plot-card">
-          <Plot
+        <h3 className="card-heading">Órbita não comutativa</h3>
+        <ResponsivePlot
             data={[
               {
                 x: densityGrid.x,
@@ -138,7 +156,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase 
                 y: massCircleTrace.y,
                 type: "scatter",
                 mode: "lines",
-                name: "Maior concentração da massa",
+                name: "Concentração máxima",
                 line: { width: 2, dash: "dot", color: "rgba(96, 165, 250, 0.95)" },
                 hoverinfo: "skip",
                 showlegend: Number.isFinite(massConcentrationRadius) && massConcentrationRadius > 0,
@@ -148,60 +166,22 @@ export function LegacyNcOrbitPlot({ legacyTraj, plotTheme, baseLayout, axisBase 
                 y: [0],
                 type: "scatter",
                 mode: "markers",
-                name: "Centro do buraco negro",
+                name: "Centro",
                 marker: { size: 9, color: plotTheme.text },
               },
             ]}
             layout={{
               ...baseLayout,
-              margin: { ...(baseLayout.margin ?? {}), t: 90 },
-              title: "Trajetoria polar NC TCC/legado",
+              title: "Trajetória orbital não comutativa",
               xaxis: { title: "x", range: ranges?.xRange, ...axisBase },
               yaxis: { title: "y", scaleanchor: "x", scaleratio: 1, range: ranges?.yRange, ...axisBase },
-              legend: {
-                orientation: "h",
-                x: 0.5,
-                y: 1.12,
-                xanchor: "center",
-                yanchor: "bottom",
-                bgcolor: "rgba(15, 23, 42, 0.85)",
-                bordercolor: "rgba(148, 163, 184, 0.25)",
-                borderwidth: 1,
-                font: {
-                  size: 12,
-                  color: "#e5e7eb",
-                },
-              },
+              legend: compactInternalLegend(plotTheme, "left"),
               hovermode: "closest",
               uirevision: "keep-zoom",
               shapes: [captureCircle, massCircle].filter(Boolean),
-              annotations:
-                Number.isFinite(massConcentrationRadius) && massConcentrationRadius > 0
-                  ? [
-                      {
-                        x: 0.02,
-                        y: 0.98,
-                        xref: "paper",
-                        yref: "paper",
-                        text: "Círculo tracejado: maior concentração da massa",
-                        showarrow: false,
-                        align: "left",
-                        xanchor: "left",
-                        yanchor: "top",
-                        font: { size: 11, color: "#e5e7eb" },
-                        bgcolor: "rgba(15, 23, 42, 0.82)",
-                        bordercolor: "rgba(148, 163, 184, 0.25)",
-                        borderwidth: 1,
-                        borderpad: 4,
-                      },
-                    ]
-                  : [],
             }}
             config={{ responsive: true, displaylogo: false }}
-            useResizeHandler
-            style={{ width: "100%" }}
           />
-        </div>
 
         {legacyTraj?.meta && (
           <div className="valor">

@@ -1,6 +1,6 @@
 const MODES = [
-  { id: "classic", label: "Schwarzschild classico" },
-  { id: "legacy", label: "NC TCC/legado" },
+  { id: "classic", label: "Schwarzschild clássico" },
+  { id: "legacy", label: "Modelo não comutativo" },
 ];
 
 export function ModeTabs({ activeMode, onChange }) {
@@ -10,6 +10,7 @@ export function ModeTabs({ activeMode, onChange }) {
         <button
           key={mode.id}
           type="button"
+          aria-pressed={activeMode === mode.id}
           className={`mode-tab ${activeMode === mode.id ? "active" : ""}`}
           onClick={() => onChange(mode.id)}
         >

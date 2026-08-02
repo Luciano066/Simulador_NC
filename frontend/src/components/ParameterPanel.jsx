@@ -2,6 +2,8 @@ import { ErrorMessage } from "./ErrorMessage";
 import { InfoBadge } from "./InfoBadge";
 
 export function ParameterPanel({
+  collapsed = false,
+  onToggleCollapsed,
   draftParams,
   setNum,
   setStr,
@@ -23,36 +25,60 @@ export function ParameterPanel({
 }) {
   const loading = orbitLoading || potentialLoading;
   const appliedParticle = appliedSimulation?.params.particle ?? "massive";
+  const contentId = "classic-parameters-content";
+  const hasError = Boolean(orbitErr || potentialErr);
 
   return (
-    <article className="parameter-card">
+    <article className={`parameter-card ${collapsed ? "is-collapsed" : ""}`} aria-busy={loading}>
       <div className="programa">
         <div className="card-title-row">
           <div>
             <p className="eyebrow">Entrada</p>
-            <h5>Parametros</h5>
+            <h3 className="card-heading">Parâmetros</h3>
           </div>
-          <InfoBadge>{appliedParticle === "massive" ? "Massiva" : "Foton"}</InfoBadge>
+          <div className="panel-header-actions">
+            <InfoBadge>{appliedParticle === "massive" ? "Massiva" : "Foton"}</InfoBadge>
+            <button
+              type="button"
+              className="panel-toggle"
+              aria-expanded={!collapsed}
+              aria-controls={contentId}
+              onClick={onToggleCollapsed}
+            >
+              {collapsed ? "Mostrar parâmetros" : "Ocultar parâmetros"}
+              <span aria-hidden="true">{collapsed ? "▾" : "▴"}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="meta-row">
-          <label className="field check-field">
-            <input
-              type="checkbox"
-              checked={useEnergyParam}
-              onChange={(event) => setUseEnergyParam(event.target.checked)}
-            />
-            <span>Usar Ebar</span>
-          </label>
-          <label className="field check-field">
-            <input
-              type="checkbox"
-              checked={autoRange}
-              onChange={(event) => setAutoRange(event.target.checked)}
-            />
-            <span>Auto r_min/r_max</span>
-          </label>
-        </div>
+        {collapsed && (
+          <div className="panel-compact-status" aria-live="polite" aria-atomic="true">
+            {loading && <span className="status-chip is-loading" role="status">Calculando simulação…</span>}
+            {hasPendingChanges && (
+              <span className="status-chip is-pending" role="status">Alterações não aplicadas</span>
+            )}
+          </div>
+        )}
+
+        <div id={contentId} className="parameter-content" hidden={collapsed}>
+          <div className="meta-row">
+            <label className="field check-field">
+              <input
+                type="checkbox"
+                checked={useEnergyParam}
+                onChange={(event) => setUseEnergyParam(event.target.checked)}
+              />
+              <span>Usar Ebar</span>
+            </label>
+            <label className="field check-field">
+              <input
+                type="checkbox"
+                checked={autoRange}
+                onChange={(event) => setAutoRange(event.target.checked)}
+              />
+              <span>Auto r_min/r_max</span>
+            </label>
+          </div>
 
           <div className="input">
             <div className="input-grid">
@@ -67,7 +93,16 @@ export function ParameterPanel({
               <label className="field">
                 Massa central (M)
                 <input className="css-input" type="number" step="0.1" value={draftParams.M} onChange={setNum("M")} />
-                <input className="range-input" type="range" min="0.1" max="5" step="0.1" value={draftParams.M} onChange={setNum("M")} />
+                <input
+                  aria-label="Massa central (controle deslizante)"
+                  className="range-input"
+                  type="range"
+                  min="0.1"
+                  max="5"
+                  step="0.1"
+                  value={draftParams.M}
+                  onChange={setNum("M")}
+                />
               </label>
 
               <label className="field">
@@ -79,7 +114,16 @@ export function ParameterPanel({
               <label className="field">
                 Momento angular (L)
                 <input className="css-input" type="number" step="0.1" value={draftParams.L} onChange={setNum("L")} />
-                <input className="range-input" type="range" min="0.1" max="12" step="0.1" value={draftParams.L} onChange={setNum("L")} />
+                <input
+                  aria-label="Momento angular (controle deslizante)"
+                  className="range-input"
+                  type="range"
+                  min="0.1"
+                  max="12"
+                  step="0.1"
+                  value={draftParams.L}
+                  onChange={setNum("L")}
+                />
                 <small>Para foton, b = L / E</small>
               </label>
 
@@ -107,7 +151,16 @@ export function ParameterPanel({
                   value={draftParams.turns}
                   onChange={setNum("turns")}
                 />
-                <input className="range-input" type="range" min="1" max="20" step="1" value={draftParams.turns} onChange={setNum("turns")} />
+                <input
+                  aria-label="Voltas (controle deslizante)"
+                  className="range-input"
+                  type="range"
+                  min="1"
+                  max="20"
+                  step="1"
+                  value={draftParams.turns}
+                  onChange={setNum("turns")}
+                />
               </label>
 
               <label className="field">
@@ -147,10 +200,10 @@ export function ParameterPanel({
           </div>
 
           <div className="action-row">
-            <button onClick={runSimulation} disabled={loading} className="click primary-action">
+            <button type="button" onClick={runSimulation} disabled={loading} className="click primary-action">
               {loading ? "Calculando..." : "Gerar simulacao"}
             </button>
-            <button onClick={resetDefaults} disabled={loading} className="click secondary-action">
+            <button type="button" onClick={resetDefaults} disabled={loading} className="click secondary-action">
               Restaurar padrao
             </button>
           </div>
@@ -174,8 +227,14 @@ export function ParameterPanel({
             </div>
           )}
 
-          <ErrorMessage label="Orbita" message={orbitErr} />
-          <ErrorMessage label="Potencial" message={potentialErr} />
+        </div>
+
+        {hasError && (
+          <div className="panel-errors">
+            <ErrorMessage label="Órbita" message={orbitErr} />
+            <ErrorMessage label="Potencial" message={potentialErr} />
+          </div>
+        )}
       </div>
     </article>
   );

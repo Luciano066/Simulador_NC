@@ -126,6 +126,10 @@ describe("API client", () => {
 
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[0][0]).toBe("http://127.0.0.1:8000/simulate_nc_legacy");
+    expect(fetch.mock.calls[0][1].method).toBe("POST");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(payload);
     expect(fetch.mock.calls[1][0]).toBe("http://127.0.0.1:8000/veff_nc_legacy");
+    expect(fetch.mock.calls[1][1].method).toBe("POST");
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(payload);
   });
 });

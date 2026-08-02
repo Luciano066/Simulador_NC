@@ -1,5 +1,6 @@
 import { memo } from "react";
-import Plot from "react-plotly.js";
+import { compactInternalLegend } from "../utils/plot";
+import { ResponsivePlot } from "./ResponsivePlot";
 
 export const PotentialPlot = memo(function PotentialPlot({ simulation, plotTheme, baseLayout, axisBase }) {
   const veff = simulation?.potential;
@@ -11,9 +12,8 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, plotTheme
   return (
     <article>
       <div className="programa">
-        <h5>Potencial efetivo classico</h5>
-        <div className="graf1 plot-card">
-          <Plot
+        <h3 className="card-heading">Potencial efetivo clássico</h3>
+        <ResponsivePlot
             data={[
               {
                 x: veff?.r ?? [],
@@ -44,8 +44,9 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, plotTheme
             ]}
             layout={{
               ...baseLayout,
-              title: "Potencial efetivo classico",
+              title: "Potencial efetivo clássico",
               uirevision: simulation?.generationId ?? "initial-pending",
+              legend: compactInternalLegend(plotTheme),
               xaxis: { title: "r", ...axisBase },
               yaxis: {
                 title: "U_eff",
@@ -79,10 +80,7 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, plotTheme
                 : [],
             }}
             config={{ responsive: true, displaylogo: false }}
-            useResizeHandler
-            style={{ width: "100%" }}
           />
-        </div>
 
         {veff && (
           <div className="valor">
