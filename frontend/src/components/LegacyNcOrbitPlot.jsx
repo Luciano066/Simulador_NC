@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { buildDensityGrid } from "../utils/ncDensity";
+import { buildMassGlowShapes, getMassConcentrationRadius } from "../utils/ncDensity";
 import { compactInternalLegend, computeRange } from "../utils/plot";
 import { ErrorMessage } from "./ErrorMessage";
 import { ResponsivePlot } from "./ResponsivePlot";
@@ -62,7 +62,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
     finiteTrajectoryPoints.length > 0 &&
     finiteTrajectoryPoints.every((point) => Math.hypot(point.x, point.y) > 0);
   const theta = legacyTraj?.meta?.theta ?? null;
-  const massConcentrationRadius = Number.isFinite(theta) ? 3.0 * Math.sqrt(theta) : null;
+  const massConcentrationRadius = getMassConcentrationRadius(theta);
   const densityRangeRadius = Math.max(
     Number.isFinite(massConcentrationRadius) ? massConcentrationRadius : 0,
     Number.isFinite(legacyTraj?.meta?.capture_radius) ? legacyTraj.meta.capture_radius : 0,
@@ -72,10 +72,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
     [...yPlot, -densityRangeRadius, densityRangeRadius],
     0.12,
   );
-  const densityGrid = useMemo(
-    () => buildDensityGrid(ranges?.xRange, ranges?.yRange, theta, legacyTraj?.meta?.M ?? 1.0),
-    [legacyTraj?.meta?.M, ranges?.xRange, ranges?.yRange, theta],
-  );
+  const massGlowShapes = useMemo(() => buildMassGlowShapes(theta), [theta]);
   const massCircleTrace = useMemo(() => circleTrace(massConcentrationRadius), [massConcentrationRadius]);
   const captureRadius = legacyTraj?.meta?.capture_radius ?? 2.0;
   const forbiddenFraction = legacyTraj?.meta?.forbidden_fraction ?? null;
@@ -128,23 +125,6 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
             resizeKey={resizeKey}
             data={[
               {
-                x: densityGrid.x,
-                y: densityGrid.y,
-                z: densityGrid.z,
-                type: "heatmap",
-                name: "rho_theta",
-                colorscale: [
-                  [0, "rgba(15, 23, 42, 0)"],
-                  [0.35, "rgba(37, 99, 235, 0.25)"],
-                  [0.7, "rgba(96, 165, 250, 0.65)"],
-                  [1, "rgba(191, 219, 254, 0.95)"],
-                ],
-                showscale: false,
-                showlegend: false,
-                hoverinfo: "skip",
-                opacity: 0.8,
-              },
-              {
                 x: xPlot,
                 y: yPlot,
                 type: "scatter",
@@ -180,7 +160,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
               legend: compactInternalLegend(plotTheme, "left"),
               hovermode: "closest",
               uirevision: "keep-zoom",
-              shapes: [captureCircle, massCircle].filter(Boolean),
+              shapes: [...massGlowShapes, captureCircle, massCircle].filter(Boolean),
             }}
           />
 

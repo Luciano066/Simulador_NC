@@ -35,3 +35,39 @@ export function buildDensityGrid(xRange, yRange, theta, M = 1.0, gridSize = 90) 
 
   return { x, y, z };
 }
+
+const GLOW_LAYERS = [
+  { radius: 1, alpha: 0.025 },
+  { radius: 0.86, alpha: 0.035 },
+  { radius: 0.72, alpha: 0.05 },
+  { radius: 0.59, alpha: 0.07 },
+  { radius: 0.47, alpha: 0.095 },
+  { radius: 0.36, alpha: 0.125 },
+  { radius: 0.26, alpha: 0.165 },
+  { radius: 0.17, alpha: 0.22 },
+];
+
+export function getMassConcentrationRadius(theta) {
+  return Number.isFinite(theta) ? 3 * Math.sqrt(theta) : null;
+}
+
+export function buildMassGlowShapes(theta) {
+  const outerRadius = getMassConcentrationRadius(theta);
+  if (!Number.isFinite(outerRadius) || outerRadius <= 0) return [];
+
+  return GLOW_LAYERS.map(({ radius: radiusFraction, alpha }) => {
+    const radius = outerRadius * radiusFraction;
+    return {
+      type: "circle",
+      xref: "x",
+      yref: "y",
+      x0: -radius,
+      y0: -radius,
+      x1: radius,
+      y1: radius,
+      line: { width: 0 },
+      fillcolor: `rgba(56, 189, 248, ${alpha})`,
+      layer: "below",
+    };
+  });
+}
