@@ -20,8 +20,16 @@ vi.mock("./api/veff_nc_legacy", () => ({
 vi.mock("./components/ResponsivePlot", () => ({
   ResponsivePlot: ({ data, layout }) => {
     const isOrbit = layout?.title === "Trajetória orbital não comutativa";
-    const primaryTrace = data?.[isOrbit ? 1 : 0] ?? {};
-    const traceSummary = (data ?? []).map(({ name, showlegend, type }) => ({ name, showlegend, type }));
+    const primaryTrace = isOrbit ? data?.find((trace) => trace.name === "Trajetória NC") ?? {} : data?.[0] ?? {};
+    const traceSummary = (data ?? []).map(({ name, showlegend, type, mode, x, y, line }) => ({
+      name,
+      showlegend,
+      type,
+      mode,
+      x,
+      y,
+      line,
+    }));
     return (
       <div
         data-testid={isOrbit ? "legacy-orbit-plot" : "legacy-potential-plot"}
@@ -315,13 +323,38 @@ describe("simulação do modelo não comutativo", () => {
 
     expect(potential.traces.map((trace) => trace.name)).toEqual(["V_eff NC", "E", "maximos", "minimos"]);
     expect(potential.layout.annotations[0].text).toBe("Concentração máxima");
-    expect(orbit.traces.map((trace) => trace.name)).toEqual([
-      "rho_theta",
-      "Trajetória NC",
-      "Concentração máxima",
-      "Centro",
-    ]);
-    expect(orbit.traces[0]).toMatchObject({ type: "heatmap", showlegend: false });
+    expect(orbit.traces.map((trace) => trace.name)).toEqual(["Trajetória NC", "Concentração máxima", "Centro"]);
+    expect(orbit.traces.some((trace) => trace.type === "heatmap" || trace.name === "rho_theta")).toBe(false);
+    expect(orbit.traces.find((trace) => trace.name === "Trajetória NC")).toMatchObject({
+      type: "scatter",
+      mode: "lines",
+    });
+    expect(orbit.traces.find((trace) => trace.name === "Concentração máxima")).toMatchObject({
+      type: "scatter",
+      mode: "lines",
+      line: { width: 2, dash: "dot" },
+    });
+    expect(orbit.traces.find((trace) => trace.name === "Centro")).toMatchObject({
+      type: "scatter",
+      mode: "markers",
+      x: [0],
+      y: [0],
+    });
+
+    const glowShapes = orbit.layout.shapes.filter((shape) => shape.type === "circle" && shape.line?.width === 0);
+    expect(glowShapes).toHaveLength(8);
+    glowShapes.forEach((shape) => {
+      expect(shape.layer).toBe("below");
+      expect(shape.x0).toBe(-shape.x1);
+      expect(shape.y0).toBe(-shape.y1);
+      expect(shape.fillcolor).toMatch(/^rgba\(56, 189, 248, 0\.\d+\)$/);
+    });
+    expect(orbit.layout.shapes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: "circle", line: expect.objectContaining({ width: 2, dash: "dash" }) }),
+        expect.objectContaining({ type: "circle", line: expect.objectContaining({ width: 2, dash: "dot" }) }),
+      ]),
+    );
     expect(orbit.layout.annotations).toBeUndefined();
   });
 
