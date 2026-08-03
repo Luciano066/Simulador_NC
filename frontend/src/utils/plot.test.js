@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   MOBILE_MODEBAR_BUTTONS,
   ULTRA_NARROW_MODEBAR_BUTTONS,
+  compactInternalLegend,
   getPlotlyConfig,
   getResponsivePlotLayout,
 } from "./plot";
@@ -90,7 +91,8 @@ describe("getResponsivePlotLayout", () => {
         y: 0.98,
         xanchor: "right",
         yanchor: "top",
-        bgcolor: "rgba(15, 23, 42, 0.86)",
+        bgcolor: "rgba(0,0,0,0)",
+        borderwidth: 0,
         font: { size: 11, color: "#e5e7eb" },
         maxheight: 0.38,
       },
@@ -113,12 +115,28 @@ describe("getResponsivePlotLayout", () => {
       y: 0.02,
       xanchor: "right",
       yanchor: "bottom",
-      bgcolor: "rgba(15, 23, 42, 0.86)",
+      bgcolor: "rgba(0,0,0,0)",
+      borderwidth: 0,
       font: { size: 10, color: "#e5e7eb" },
       itemwidth: 30,
       maxheight: 0.32,
     });
     expect(responsive.legend).not.toBe(layout.legend);
     expect(responsive.legend.font).not.toBe(layout.legend.font);
+  });
+});
+
+describe("compactInternalLegend", () => {
+  it("mantem a legenda interna transparente e sem borda", () => {
+    const legend = compactInternalLegend({ text: "#f8fafc" }, "left");
+
+    expect(legend).toMatchObject({
+      orientation: "v",
+      x: 0.02,
+      xanchor: "left",
+      bgcolor: "rgba(0,0,0,0)",
+      borderwidth: 0,
+      font: { size: 11, color: "#f8fafc" },
+    });
   });
 });

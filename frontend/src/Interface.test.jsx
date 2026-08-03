@@ -201,6 +201,38 @@ describe("interface do simulador", () => {
     expect(container.querySelector("#classic-parameters-content")?.hidden).toBe(false);
   });
 
+  it("mantém as opções avançadas inicialmente fechadas e com estado independente por modo", () => {
+    const { container } = render(<App />);
+
+    const classicAdvanced = container.querySelector("#classic-advanced-parameters");
+    const classicToggle = screen.getByRole("button", { name: "Mostrar opções avançadas" });
+    expect(classicAdvanced?.hidden).toBe(true);
+    expect(classicToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(classicToggle.getAttribute("aria-controls")).toBe("classic-advanced-parameters");
+
+    fireEvent.click(classicToggle);
+    expect(classicAdvanced?.hidden).toBe(false);
+    expect(screen.getByRole("button", { name: "Ocultar opções avançadas" }).getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Modelo não comutativo" }));
+    const legacyAdvanced = container.querySelector("#legacy-advanced-parameters");
+    const legacyToggle = screen.getByRole("button", { name: "Mostrar opções avançadas" });
+    expect(legacyAdvanced?.hidden).toBe(true);
+    expect(legacyToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(legacyToggle.getAttribute("aria-controls")).toBe("legacy-advanced-parameters");
+
+    fireEvent.click(legacyToggle);
+    expect(legacyAdvanced?.hidden).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Schwarzschild clássico" }));
+    expect(container.querySelector("#classic-advanced-parameters")?.hidden).toBe(false);
+    expect(screen.getByRole("button", { name: "Ocultar opções avançadas" }).getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Modelo não comutativo" }));
+    expect(container.querySelector("#legacy-advanced-parameters")?.hidden).toBe(false);
+    expect(screen.getByRole("button", { name: "Ocultar opções avançadas" }).getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("mantém a explicação fechada inicialmente e permite expandir e recolher", () => {
     const { container } = render(<App />);
     const toggle = screen.getByRole("button", { name: /Entenda o simulador/ });

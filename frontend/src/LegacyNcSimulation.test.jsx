@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { StrictMode, useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMocks = vi.hoisted(() => ({
@@ -58,6 +58,7 @@ function orbitResult({
   particle = "massive",
   b = 5,
   radius = 12,
+  terminationReason = null,
 } = {}) {
   return {
     phi: [0, 0.1],
@@ -79,6 +80,7 @@ function orbitResult({
       points_returned: 2,
       captured: false,
       returned: true,
+      ...(terminationReason ? { termination_reason: terminationReason } : {}),
       r_min_orbit: radius - 1,
       r_max_orbit: radius,
     },
@@ -127,12 +129,15 @@ function deferred() {
 function LegacyHarness() {
   const legacy = useLegacyNcSimulation();
   const [collapsed, setCollapsed] = useState(false);
+  const [advancedExpanded, setAdvancedExpanded] = useState(false);
 
   return (
     <>
       <LegacyNcParameterPanel
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((current) => !current)}
+        advancedExpanded={advancedExpanded}
+        onToggleAdvanced={() => setAdvancedExpanded((current) => !current)}
         legacyParams={legacy.legacyParams}
         legacyTraj={legacy.legacyTraj}
         legacyVeff={legacy.legacyVeff}
@@ -166,6 +171,18 @@ function LegacyHarness() {
 
 function setNumberField(name, value) {
   fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: String(value) } });
+}
+
+function openLegacyAdvanced() {
+  const toggle = screen.getByRole("button", { name: "Mostrar opções avançadas" });
+  fireEvent.click(toggle);
+  expect(screen.getByRole("button", { name: "Ocultar opções avançadas" }).getAttribute("aria-expanded")).toBe("true");
+  return document.querySelector("#legacy-advanced-parameters");
+}
+
+function closeLegacyAdvanced() {
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar opções avançadas" }));
+  expect(screen.getByRole("button", { name: "Mostrar opções avançadas" }).getAttribute("aria-expanded")).toBe("false");
 }
 
 async function waitForInitialSimulation() {
@@ -231,7 +248,32 @@ describe("simulação do modelo não comutativo", () => {
     });
   });
 
-  it("usa legendas NC internas, compactas e com nomes curtos", async () => {
+  it("resume os valores NC aplicados e inclui o motivo de término quando disponível", async () => {
+    render(<LegacyHarness />);
+    await waitForInitialSimulation();
+    let summary = screen.getByTestId("legacy-applied-metadata");
+
+    expect(summary.textContent).toMatch(/Tipo aplicado:\s*(corpo )?massiv[ao]/i);
+    expect(summary.textContent).toMatch(/θ aplicado:\s*0\.05/i);
+    expect(summary.textContent).toMatch(/rst utilizado:\s*12(?:\.0+)?/i);
+    expect(summary.dataset.particle).toBe("massive");
+    expect(summary.dataset.rst).toBe("12");
+
+    apiMocks.orbit.mockResolvedValueOnce(
+      orbitResult({ theta: 0.06, radius: 16, terminationReason: "capture_radius" }),
+    );
+    apiMocks.potential.mockResolvedValueOnce(potentialResult({ theta: 0.06, radius: 16 }));
+    setNumberField(/^Parâmetro de não comutatividade/, 0.06);
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+
+    await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(2));
+    summary = screen.getByTestId("legacy-applied-metadata");
+    expect(summary.textContent).toMatch(/Motivo de término:\s*capture_radius/i);
+    expect(summary.dataset.terminationReason).toBe("capture_radius");
+    expect(summary.textContent).toContain("fim: capture_radius");
+  });
+
+  it("usa legendas NC internas, transparentes, sem borda e com nomes curtos", async () => {
     render(<LegacyHarness />);
     await waitForInitialSimulation();
 
@@ -244,8 +286,8 @@ describe("simulação do modelo não comutativo", () => {
       y: 0.98,
       xanchor: "right",
       yanchor: "top",
-      bgcolor: "rgba(15, 23, 42, 0.86)",
-      borderwidth: 1,
+      bgcolor: "rgba(0,0,0,0)",
+      borderwidth: 0,
       font: { size: 11, color: "#e5e7eb" },
       itemsizing: "constant",
       itemwidth: 30,
@@ -256,7 +298,8 @@ describe("simulação do modelo não comutativo", () => {
       y: 0.98,
       xanchor: "left",
       yanchor: "top",
-      bgcolor: "rgba(15, 23, 42, 0.86)",
+      bgcolor: "rgba(0,0,0,0)",
+      borderwidth: 0,
       font: { size: 11, color: "#e5e7eb" },
     });
 
@@ -282,11 +325,207 @@ describe("simulação do modelo não comutativo", () => {
     expect(orbit.layout.annotations).toBeUndefined();
   });
 
+  it("mostra E e L como principais para corpo massivo e mantém b nas opções avançadas", async () => {
+    const { container } = render(<LegacyHarness />);
+    await waitForInitialSimulation();
+
+    const main = container.querySelector(".primary-parameters");
+    const advanced = container.querySelector("#legacy-advanced-parameters");
+    const toggle = screen.getByRole("button", { name: "Mostrar opções avançadas" });
+    expect(main).toBeTruthy();
+    expect(main.classList.contains("parameter-grid")).toBe(true);
+    expect(advanced?.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBe("legacy-advanced-parameters");
+
+    expect(within(main).getByLabelText(/Tipo de partícula/, { selector: "select" }).value).toBe("massive");
+    expect(
+      within(main).getByLabelText(/Parâmetro de não comutatividade/, { selector: 'input[type="number"]' }),
+    ).toBeTruthy();
+    expect(within(main).getByLabelText(/^Energia \(E\)/, { selector: 'input[type="number"]' })).toBeTruthy();
+    expect(within(main).getByLabelText(/^Momento angular \(L\)/, { selector: 'input[type="number"]' })).toBeTruthy();
+    expect(within(main).queryByLabelText(/Parâmetro de impacto/)).toBeNull();
+
+    openLegacyAdvanced();
+    const advancedGrid = advanced.matches(".advanced-parameters-grid")
+      ? advanced
+      : advanced.querySelector(".advanced-parameters-grid");
+    expect(advancedGrid).toBeTruthy();
+    expect(within(advanced).getByLabelText(/Parâmetro de impacto/, { selector: 'input[type="number"]' }).value).toBe("5");
+    expect(within(advanced).queryByLabelText(/^Energia \(E\)/)).toBeNull();
+    expect(within(advanced).queryByLabelText(/^Momento angular \(L\)/)).toBeNull();
+  });
+
+  it("alterna o tipo NC sem preset ou sobrescrita e move campos de compatibilidade entre os grupos", async () => {
+    const { container } = render(<LegacyHarness />);
+    await waitForInitialSimulation();
+    const advanced = openLegacyAdvanced();
+    const particle = screen.getByLabelText(/Tipo de partícula/, { selector: "select" });
+
+    setNumberField(/^Energia \(E\)/, 0.27);
+    setNumberField(/^Momento angular \(L\)/, 2.3);
+    fireEvent.change(within(advanced).getByLabelText(/Parâmetro de impacto/, { selector: 'input[type="number"]' }), {
+      target: { value: "6.5" },
+    });
+    fireEvent.change(particle, { target: { value: "photon" } });
+
+    const photonMain = container.querySelector(".primary-parameters");
+    expect(within(photonMain).getByLabelText(/Parâmetro de impacto/, { selector: 'input[type="number"]' }).value).toBe("6.5");
+    expect(within(photonMain).queryByLabelText(/^Energia \(E\)/)).toBeNull();
+    expect(within(photonMain).queryByLabelText(/^Momento angular \(L\)/)).toBeNull();
+    expect(within(advanced).getByLabelText(/^Energia \(E\)/, { selector: 'input[type="number"]' }).value).toBe("0.27");
+    expect(within(advanced).getByLabelText(/^Momento angular \(L\)/, { selector: 'input[type="number"]' }).value).toBe("2.3");
+
+    fireEvent.change(within(photonMain).getByLabelText(/Parâmetro de impacto/, { selector: 'input[type="number"]' }), {
+      target: { value: "7.5" },
+    });
+    fireEvent.change(particle, { target: { value: "massive" } });
+
+    const massiveMain = container.querySelector(".primary-parameters");
+    expect(within(massiveMain).getByLabelText(/^Energia \(E\)/, { selector: 'input[type="number"]' }).value).toBe("0.27");
+    expect(within(massiveMain).getByLabelText(/^Momento angular \(L\)/, { selector: 'input[type="number"]' }).value).toBe("2.3");
+    expect(within(advanced).getByLabelText(/Parâmetro de impacto/, { selector: 'input[type="number"]' }).value).toBe("7.5");
+    expect(apiMocks.orbit).toHaveBeenCalledTimes(1);
+    expect(apiMocks.potential).toHaveBeenCalledTimes(1);
+  });
+
+  it("associa ajudas curtas aos controles NC por aria-describedby", async () => {
+    render(<LegacyHarness />);
+    await waitForInitialSimulation();
+    const advanced = openLegacyAdvanced();
+    const controls = [
+      [screen.getByLabelText(/Parâmetro de não comutatividade/, { selector: 'input[type="number"]' }), /correção não comutativa/i],
+      [screen.getByLabelText(/^Energia \(E\)/, { selector: 'input[type="number"]' }), /nível de energia/i],
+      [screen.getByLabelText(/^Momento angular \(L\)/, { selector: 'input[type="number"]' }), /movimento orbital/i],
+      [within(advanced).getByLabelText(/Parâmetro de impacto/, { selector: 'input[type="number"]' }), /aproximação do fóton/i],
+      [within(advanced).getByLabelText(/Limite de captura/, { selector: 'input[type="number"]' }), /trajetória.*raio/i],
+      [within(advanced).getByLabelText(/Pontos usados na trajetória/, { selector: 'input[type="number"]' }), /curva mais suave/i],
+      [within(advanced).getByLabelText(/Pontos usados no potencial/, { selector: 'input[type="number"]' }), /curva mais suave/i],
+    ];
+
+    controls.forEach(([control, expectedHelp]) => {
+      const describedBy = control.getAttribute("aria-describedby");
+      expect(describedBy).toBeTruthy();
+      expect(document.getElementById(describedBy)?.textContent).toMatch(expectedHelp);
+    });
+  });
+
+  it("preserva rst manual, envia-o somente no modo manual e mantém norbit no payload", async () => {
+    render(<LegacyHarness />);
+    await waitForInitialSimulation();
+    let advanced = openLegacyAdvanced();
+    let automaticRadius = within(advanced).getByRole("checkbox", { name: "Escolher automaticamente" });
+
+    expect(automaticRadius.checked).toBe(true);
+    expect(within(advanced).queryByLabelText(/Raio inicial \(rst\)/)).toBeNull();
+    fireEvent.click(automaticRadius);
+    fireEvent.change(within(advanced).getByLabelText(/Raio inicial \(rst\)/, { selector: 'input[type="number"]' }), {
+      target: { value: "31" },
+    });
+
+    apiMocks.orbit.mockResolvedValueOnce(orbitResult({ radius: 31 }));
+    apiMocks.potential.mockResolvedValueOnce(potentialResult({ radius: 31 }));
+    closeLegacyAdvanced();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(2));
+    expect(apiMocks.orbit.mock.calls[1][0]).toMatchObject({ rst: 31, norbit: 50 });
+    expect(apiMocks.potential.mock.calls[1][0]).toMatchObject({ rst: 31 });
+
+    advanced = openLegacyAdvanced();
+    automaticRadius = within(advanced).getByRole("checkbox", { name: "Escolher automaticamente" });
+    fireEvent.click(automaticRadius);
+    expect(within(advanced).queryByLabelText(/Raio inicial \(rst\)/)).toBeNull();
+
+    apiMocks.orbit.mockResolvedValueOnce(orbitResult({ radius: 12 }));
+    apiMocks.potential.mockResolvedValueOnce(potentialResult({ radius: 12 }));
+    closeLegacyAdvanced();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(3));
+    expect(apiMocks.orbit.mock.calls[2][0]).not.toHaveProperty("rst");
+    expect(apiMocks.orbit.mock.calls[2][0]).toHaveProperty("norbit", 50);
+    expect(apiMocks.potential.mock.calls[2][0]).not.toHaveProperty("rst");
+
+    advanced = openLegacyAdvanced();
+    fireEvent.click(within(advanced).getByRole("checkbox", { name: "Escolher automaticamente" }));
+    expect(within(advanced).getByLabelText(/Raio inicial \(rst\)/, { selector: 'input[type="number"]' }).value).toBe("31");
+  });
+
+  it("mantém E, L e b ocultos nos payloads de fóton sem enviar rst automático", async () => {
+    render(<LegacyHarness />);
+    await waitForInitialSimulation();
+    const advanced = openLegacyAdvanced();
+
+    setNumberField(/^Energia \(E\)/, 0.31);
+    setNumberField(/^Momento angular \(L\)/, 2.2);
+    fireEvent.change(within(advanced).getByLabelText(/Parâmetro de impacto/, { selector: 'input[type="number"]' }), {
+      target: { value: "8" },
+    });
+    fireEvent.change(screen.getByLabelText(/Tipo de partícula/, { selector: "select" }), {
+      target: { value: "photon" },
+    });
+
+    apiMocks.orbit.mockResolvedValueOnce(orbitResult({ particle: "photon", E: 0.31, L: 2.2, b: 8, radius: 40 }));
+    apiMocks.potential.mockResolvedValueOnce(potentialResult({ particle: "photon", E: 0.31, L: 2.2, b: 8, radius: 40 }));
+    closeLegacyAdvanced();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+
+    await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(2));
+    expect(apiMocks.orbit.mock.calls[1][0]).toEqual({
+      metric: "nc-legacy",
+      particle: "photon",
+      theta: 0.05,
+      L: 2.2,
+      E: 0.31,
+      b: 8,
+      norbit: 50,
+      capture_radius: 2,
+      n: 5000,
+    });
+    expect(apiMocks.potential.mock.calls[1][0]).toEqual({
+      metric: "nc-legacy",
+      particle: "photon",
+      theta: 0.05,
+      L: 2.2,
+      E: 0.31,
+      b: 8,
+      r_min: 0.05,
+      r_max: 40,
+      n: 50000,
+    });
+    expect(apiMocks.orbit.mock.calls[1][0]).not.toHaveProperty("rst");
+    expect(apiMocks.potential.mock.calls[1][0]).not.toHaveProperty("rst");
+  });
+
+  it("mantém os exemplos predefinidos dentro das opções avançadas e só os aplica por clique", async () => {
+    const { container } = render(<LegacyHarness />);
+    await waitForInitialSimulation();
+    const main = container.querySelector(".primary-parameters");
+    const advanced = container.querySelector("#legacy-advanced-parameters");
+
+    expect(within(main).queryByRole("button", { name: /Carregar exemplo/ })).toBeNull();
+    expect(advanced.hidden).toBe(true);
+    expect(within(advanced).getByText("Exemplos predefinidos")).toBeTruthy();
+    expect(within(advanced).getByText("Carregar um exemplo substitui os valores ainda não aplicados.")).toBeTruthy();
+
+    openLegacyAdvanced();
+    expect(within(advanced).getByRole("button", { name: "Carregar exemplo massivo" })).toBeTruthy();
+    const photonPreset = within(advanced).getByRole("button", { name: "Carregar exemplo de fóton" });
+    fireEvent.click(screen.getByLabelText(/Tipo de partícula/, { selector: "select" }));
+    expect(screen.getByLabelText(/Tipo de partícula/, { selector: "select" }).value).toBe("massive");
+    expect(apiMocks.orbit).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(photonPreset);
+    expect(screen.getByLabelText(/Tipo de partícula/, { selector: "select" }).value).toBe("photon");
+    expect(within(advanced).getByLabelText(/Pontos usados na trajetória/, { selector: 'input[type="number"]' }).value).toBe("2000");
+    expect(apiMocks.orbit).toHaveBeenCalledTimes(1);
+    expect(apiMocks.potential).toHaveBeenCalledTimes(1);
+  });
+
   it("usa um clique e o mesmo snapshot para órbita e potencial, com loading coordenado", async () => {
     render(<LegacyHarness />);
     await waitForInitialSimulation();
 
-    setNumberField(/^Parametro theta/, 0.08);
+    setNumberField(/^Parâmetro de não comutatividade/, 0.08);
     setNumberField(/^Momento angular \(L\)/, 1.5);
     setNumberField(/^Energia \(E\)/, 0.2);
 
@@ -319,7 +558,7 @@ describe("simulação do modelo não comutativo", () => {
       n: 5000,
     });
     expect(apiMocks.potential).toHaveBeenCalledTimes(1);
-    setNumberField(/^Parametro theta/, 0.09);
+    setNumberField(/^Parâmetro de não comutatividade/, 0.09);
 
     await act(async () => {
       nextOrbit.resolve(orbitResult({ theta: 0.08, L: 1.5, E: 0.2, radius: 18 }));
@@ -390,7 +629,8 @@ describe("simulação do modelo não comutativo", () => {
 
     apiMocks.orbit.mockResolvedValueOnce(orbitResult({ particle: "photon", radius: 50 }));
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ particle: "photon", radius: 50 }));
-    fireEvent.click(screen.getByRole("button", { name: "Foton" }));
+    openLegacyAdvanced();
+    fireEvent.click(screen.getByRole("button", { name: "Carregar exemplo de fóton" }));
     fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
 
     await waitFor(() => {
@@ -434,7 +674,7 @@ describe("simulação do modelo não comutativo", () => {
     const oldPotential = screen.getByTestId("legacy-potential-plot").getAttribute("data-primary-x");
     apiMocks.orbit.mockRejectedValueOnce(new Error("serviço orbital indisponível"));
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ theta: 0.06, radius: 16 }));
-    setNumberField(/^Parametro theta/, 0.06);
+    setNumberField(/^Parâmetro de não comutatividade/, 0.06);
 
     fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
 
@@ -461,7 +701,7 @@ describe("simulação do modelo não comutativo", () => {
     const oldPotential = screen.getByTestId("legacy-potential-plot").getAttribute("data-primary-x");
     apiMocks.orbit.mockResolvedValueOnce(orbitResult({ theta: 0.07, radius: 17 }));
     apiMocks.potential.mockRejectedValueOnce(new Error("serviço de potencial indisponível"));
-    setNumberField(/^Parametro theta/, 0.07);
+    setNumberField(/^Parâmetro de não comutatividade/, 0.07);
 
     fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
 

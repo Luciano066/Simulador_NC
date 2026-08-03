@@ -236,8 +236,10 @@ export function useSchwarzschildSimulation() {
   const latestGenerationRef = useRef(0);
   const initialRunStartedRef = useRef(false);
 
-  const setNum = (key) => (event) =>
-    setDraftParams((state) => ({ ...state, [key]: Number(event.target.value) }));
+  const setNum = (key) => (event) => {
+    const value = event.target.value;
+    setDraftParams((state) => ({ ...state, [key]: value === "" ? "" : Number(value) }));
+  };
   const setStr = (key) => (event) => setDraftParams((state) => ({ ...state, [key]: event.target.value }));
 
   const draftPreview = useMemo(

@@ -196,7 +196,8 @@ export function useLegacyNcSimulation() {
   const legacyVeff = legacyResults.potential;
 
   const setLegacyNum = (key) => (event) => {
-    setLegacyParams((state) => ({ ...state, [key]: Number(event.target.value) }));
+    const value = event.target.value;
+    setLegacyParams((state) => ({ ...state, [key]: value === "" ? "" : Number(value) }));
   };
   const setLegacyStr = (key) => (event) => {
     setLegacyParams((state) => ({ ...state, [key]: event.target.value }));

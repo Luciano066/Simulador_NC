@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { StrictMode } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -73,6 +73,18 @@ function generateButton() {
   return screen.getByRole("button", { name: /Gerar simulacao/i });
 }
 
+function openClassicAdvanced() {
+  const toggle = screen.getByRole("button", { name: "Mostrar opções avançadas" });
+  fireEvent.click(toggle);
+  expect(screen.getByRole("button", { name: "Ocultar opções avançadas" }).getAttribute("aria-expanded")).toBe("true");
+  return document.querySelector("#classic-advanced-parameters");
+}
+
+function closeClassicAdvanced() {
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar opções avançadas" }));
+  expect(screen.getByRole("button", { name: "Mostrar opções avançadas" }).getAttribute("aria-expanded")).toBe("false");
+}
+
 async function waitForInitialSimulation() {
   await waitFor(() => expect(screen.getByTestId("applied-metadata")).toBeTruthy());
   expect(simulateOrbit).toHaveBeenCalledTimes(1);
@@ -108,7 +120,7 @@ describe("simulacao classica atomica", () => {
     expect(potential.layout.shapes.map((shape) => shape.x0)).toEqual([2, 3]);
   });
 
-  it("mantém as legendas clássicas compactas dentro dos gráficos", async () => {
+  it("mantém as legendas clássicas compactas, transparentes e sem borda", async () => {
     render(<App />);
     await waitForInitialSimulation();
 
@@ -121,8 +133,8 @@ describe("simulacao classica atomica", () => {
       y: 0.98,
       xanchor: "right",
       yanchor: "top",
-      bgcolor: "rgba(15, 23, 42, 0.86)",
-      borderwidth: 1,
+      bgcolor: "rgba(0,0,0,0)",
+      borderwidth: 0,
       font: { size: 11, color: "#e5e7eb" },
       itemsizing: "constant",
       itemwidth: 30,
@@ -133,7 +145,8 @@ describe("simulacao classica atomica", () => {
       y: 0.98,
       xanchor: "left",
       yanchor: "top",
-      bgcolor: "rgba(15, 23, 42, 0.86)",
+      bgcolor: "rgba(0,0,0,0)",
+      borderwidth: 0,
       font: { size: 11, color: "#e5e7eb" },
     });
 
@@ -151,14 +164,137 @@ describe("simulacao classica atomica", () => {
     expect(orbit.data.map((trace) => trace.name)).toEqual(["trajetoria", "inicio", "fim", "BH"]);
   });
 
+  it("apresenta um resumo clássico legível sem perder os dados técnicos aplicados", async () => {
+    render(<App />);
+    await waitForInitialSimulation();
+    const summary = screen.getByTestId("applied-metadata");
+
+    expect(summary.textContent).toMatch(/Partícula:\s*(corpo )?massiv[ao]/i);
+    expect(summary.textContent).toMatch(/Horizonte:\s*2(?:\.0+)?M?/i);
+    expect(Number(summary.dataset.impactParameter)).toBeCloseTo(4.2 / Math.sqrt(3.1));
+    expect(summary.textContent).toMatch(/b:\s*2\.385/i);
+    expect(summary.textContent).toMatch(/Energia aplicada:\s*1\.05/i);
+    expect(summary.dataset.particle).toBe("massive");
+    expect(Number(summary.dataset.phiMax)).toBeCloseTo(12 * Math.PI);
+    expect(summary.dataset.turns).toBe("6");
+    expect(summary.textContent).toContain("phi_max = 37.699");
+    expect(summary.textContent).toContain("turns = 6");
+  });
+
+  it("separa os parâmetros clássicos principais das opções avançadas fechadas por padrão", async () => {
+    const { container } = render(<App />);
+    await waitForInitialSimulation();
+
+    const main = container.querySelector("#classic-panel .primary-parameters");
+    const advanced = container.querySelector("#classic-advanced-parameters");
+    const toggle = screen.getByRole("button", { name: "Mostrar opções avançadas" });
+
+    expect(main).toBeTruthy();
+    expect(main.classList.contains("parameter-grid")).toBe(true);
+    expect(advanced).toBeTruthy();
+    expect(advanced.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBe("classic-advanced-parameters");
+
+    expect(within(main).getByLabelText(/Tipo de partícula/, { selector: "select" })).toBeTruthy();
+    for (const label of [
+      /Massa do buraco negro/,
+      /Energia reduzida/,
+      /Momento angular/,
+      /Raio inicial/,
+      /Número máximo de voltas/i,
+    ]) {
+      expect(within(main).getByLabelText(label, { selector: 'input[type="number"]' })).toBeTruthy();
+    }
+    const direction = within(main).getByLabelText(/Sentido inicial/, { selector: "select" });
+    expect([...direction.options].map(({ textContent, value }) => [textContent, value])).toEqual([
+      ["Aproximando-se", "in"],
+      ["Afastando-se", "out"],
+    ]);
+    expect(within(main).queryByLabelText(/Pontos usados na trajetória/)).toBeNull();
+    expect(within(main).queryByRole("checkbox", { name: /Usar Ebar/i })).toBeNull();
+
+    openClassicAdvanced();
+    const advancedGrid = advanced.matches(".advanced-parameters-grid")
+      ? advanced
+      : advanced.querySelector(".advanced-parameters-grid");
+    expect(advanced.hidden).toBe(false);
+    expect(advancedGrid).toBeTruthy();
+    expect(within(advanced).getByRole("checkbox", { name: /Usar Ebar/i })).toBeTruthy();
+    expect(
+      within(advanced).getByRole("checkbox", {
+        name: /Ajustar automaticamente o intervalo do potencial/i,
+      }),
+    ).toBeTruthy();
+    expect(within(advanced).getByLabelText(/Pontos usados na trajetória/)).toBeTruthy();
+    expect(within(advanced).getByLabelText(/Pontos usados no potencial/)).toBeTruthy();
+    expect(within(advanced).queryByLabelText(/r_min/i)).toBeNull();
+    expect(within(advanced).queryByLabelText(/r_max/i)).toBeNull();
+  });
+
+  it("renderiza a faixa manual somente com o ajuste automático desligado e preserva seus valores", async () => {
+    render(<App />);
+    await waitForInitialSimulation();
+    const advanced = openClassicAdvanced();
+    const automaticRange = within(advanced).getByRole("checkbox", {
+      name: /Ajustar automaticamente o intervalo do potencial/i,
+    });
+
+    expect(automaticRange.checked).toBe(true);
+    expect(within(advanced).queryByLabelText(/r_min/i)).toBeNull();
+    expect(within(advanced).queryByLabelText(/r_max/i)).toBeNull();
+
+    fireEvent.click(automaticRange);
+    const minimum = within(advanced).getByLabelText(/r_min/i, { selector: 'input[type="number"]' });
+    const maximum = within(advanced).getByLabelText(/r_max/i, { selector: 'input[type="number"]' });
+    fireEvent.change(minimum, { target: { value: "2.75" } });
+    fireEvent.change(maximum, { target: { value: "75" } });
+
+    fireEvent.click(automaticRange);
+    expect(within(advanced).queryByLabelText(/r_min/i)).toBeNull();
+    expect(within(advanced).queryByLabelText(/r_max/i)).toBeNull();
+
+    fireEvent.click(automaticRange);
+    expect(within(advanced).getByLabelText(/r_min/i, { selector: 'input[type="number"]' }).value).toBe("2.75");
+    expect(within(advanced).getByLabelText(/r_max/i, { selector: 'input[type="number"]' }).value).toBe("75");
+    expect(simulateOrbit).toHaveBeenCalledTimes(1);
+    expect(fetchVeff).toHaveBeenCalledTimes(1);
+  });
+
+  it("adapta a energia clássica ao tipo sem sobrescrever valores ou destacar Ebar para fóton", async () => {
+    render(<App />);
+    await waitForInitialSimulation();
+    const advanced = openClassicAdvanced();
+    const reducedEnergy = numberInput(/Energia reduzida/);
+    const energyHelp = document.getElementById(reducedEnergy.getAttribute("aria-describedby"));
+
+    expect(energyHelp?.textContent).toMatch(/energia/i);
+    fireEvent.click(within(advanced).getByRole("checkbox", { name: /Usar Ebar/i }));
+    fireEvent.change(numberInput(/Energia relativística/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Momento angular/), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText(/Tipo de partícula/), { target: { value: "photon" } });
+
+    expect(numberInput(/Energia do fóton/).value).toBe("2");
+    expect(numberInput(/Momento angular/).value).toBe("5");
+    expect(within(advanced).queryByRole("checkbox", { name: /Usar Ebar/i })).toBeNull();
+    expect(screen.getByText(/b\s*=\s*L\s*\/\s*E/i, { selector: "output" }).textContent).toMatch(/2\.5/);
+
+    fireEvent.change(screen.getByLabelText(/Tipo de partícula/), { target: { value: "massive" } });
+    expect(numberInput(/Energia relativística/).value).toBe("2");
+    expect(numberInput(/Momento angular/).value).toBe("5");
+    expect(within(advanced).getByRole("checkbox", { name: /Usar Ebar/i }).checked).toBe(false);
+    expect(simulateOrbit).toHaveBeenCalledTimes(1);
+    expect(fetchVeff).toHaveBeenCalledTimes(1);
+  });
+
   it("editar M altera apenas o campo, sem mover horizonte, esfera ou fazer requisicoes", async () => {
     render(<App />);
     await waitForInitialSimulation();
     const plotBefore = screen.getByTestId("potential-plot").dataset.plot;
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
 
-    expect(numberInput(/Massa central/).value).toBe("2");
+    expect(numberInput(/Massa do buraco negro/).value).toBe("2");
     expect(screen.getByTestId("potential-plot").dataset.plot).toBe(plotBefore);
     expect(readPlot("potential-plot").layout.shapes.map((shape) => shape.x0)).toEqual([2, 3]);
     expect(readPlot("orbit-plot").layout.shapes.map((shape) => shape.x1)).toEqual([2, 3]);
@@ -191,19 +327,20 @@ describe("simulacao classica atomica", () => {
   it("editar particula, voltas, autoRange e useEnergyParam preserva todo resultado aplicado", async () => {
     render(<App />);
     await waitForInitialSimulation();
+    openClassicAdvanced();
     const potentialBefore = screen.getByTestId("potential-plot").dataset.plot;
     const orbitBefore = screen.getByTestId("orbit-plot").dataset.plot;
     const metadataBefore = screen.getByTestId("applied-metadata").textContent;
 
-    fireEvent.change(screen.getByLabelText(/Tipo de particula/), { target: { value: "photon" } });
-    fireEvent.change(numberInput(/Voltas/), { target: { value: "12" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Auto r_min/i }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Usar Ebar/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ajustar automaticamente o intervalo do potencial/i }));
+    fireEvent.change(screen.getByLabelText(/Tipo de partícula/), { target: { value: "photon" } });
+    fireEvent.change(numberInput(/Número máximo de voltas/i), { target: { value: "12" } });
 
-    expect(screen.getByLabelText(/Tipo de particula/).value).toBe("photon");
-    expect(numberInput(/Voltas/).value).toBe("12");
-    expect(screen.getByRole("checkbox", { name: /Auto r_min/i }).checked).toBe(false);
-    expect(screen.getByRole("checkbox", { name: /Usar Ebar/i }).checked).toBe(false);
+    expect(screen.getByLabelText(/Tipo de partícula/).value).toBe("photon");
+    expect(numberInput(/Número máximo de voltas/i).value).toBe("12");
+    expect(screen.getByRole("checkbox", { name: /Ajustar automaticamente o intervalo do potencial/i }).checked).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: /Usar Ebar/i })).toBeNull();
     expect(screen.getByText("Massiva")).toBeTruthy();
     expect(screen.getByTestId("potential-plot").dataset.plot).toBe(potentialBefore);
     expect(screen.getByTestId("orbit-plot").dataset.plot).toBe(orbitBefore);
@@ -217,19 +354,20 @@ describe("simulacao classica atomica", () => {
   it("editar os demais campos do formulario tambem nao dispara requisicoes", async () => {
     render(<App />);
     await waitForInitialSimulation();
+    openClassicAdvanced();
 
     fireEvent.change(numberInput(/Raio inicial/), { target: { value: "25" } });
-    fireEvent.change(screen.getByLabelText(/Direcao radial/), { target: { value: "out" } });
-    fireEvent.change(numberInput(/Pontos da orbita/), { target: { value: "5000" } });
-    fireEvent.change(numberInput(/Pontos Veff/), { target: { value: "3000" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Auto r_min/i }));
+    fireEvent.change(screen.getByLabelText(/Sentido inicial/), { target: { value: "out" } });
+    fireEvent.change(numberInput(/Pontos usados na trajetória/), { target: { value: "5000" } });
+    fireEvent.change(numberInput(/Pontos usados no potencial/), { target: { value: "3000" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ajustar automaticamente o intervalo do potencial/i }));
     fireEvent.change(numberInput(/^r_min/), { target: { value: "2.5" } });
     fireEvent.change(numberInput(/^r_max/), { target: { value: "80" } });
 
     expect(numberInput(/Raio inicial/).value).toBe("25");
-    expect(screen.getByLabelText(/Direcao radial/).value).toBe("out");
-    expect(numberInput(/Pontos da orbita/).value).toBe("5000");
-    expect(numberInput(/Pontos Veff/).value).toBe("3000");
+    expect(screen.getByLabelText(/Sentido inicial/).value).toBe("out");
+    expect(numberInput(/Pontos usados na trajetória/).value).toBe("5000");
+    expect(numberInput(/Pontos usados no potencial/).value).toBe("3000");
     expect(numberInput(/^r_min/).value).toBe("2.5");
     expect(numberInput(/^r_max/).value).toBe("80");
     await act(async () => Promise.resolve());
@@ -240,6 +378,7 @@ describe("simulacao classica atomica", () => {
   it("aplica useEnergyParam e faixa manual juntas mesmo quando a orbita termina primeiro", async () => {
     render(<App />);
     await waitForInitialSimulation();
+    openClassicAdvanced();
     const potentialBefore = screen.getByTestId("potential-plot").dataset.plot;
     const orbitBefore = screen.getByTestId("orbit-plot").dataset.plot;
     const metadataBefore = screen.getByTestId("applied-metadata").textContent;
@@ -249,10 +388,11 @@ describe("simulacao classica atomica", () => {
     fetchVeff.mockImplementationOnce(() => nextPotential.promise);
 
     fireEvent.click(screen.getByRole("checkbox", { name: /Usar Ebar/i }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Auto r_min/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ajustar automaticamente o intervalo do potencial/i }));
     fireEvent.change(numberInput(/Energia/), { target: { value: "2" } });
     fireEvent.change(numberInput(/^r_min/), { target: { value: "2.5" } });
     fireEvent.change(numberInput(/^r_max/), { target: { value: "25" } });
+    closeClassicAdvanced();
     fireEvent.click(generateButton());
 
     await waitFor(() => expect(simulateOrbit).toHaveBeenCalledTimes(2));
@@ -285,8 +425,8 @@ describe("simulacao classica atomica", () => {
     await waitForInitialSimulation();
     const potentialBefore = screen.getByTestId("potential-plot").dataset.plot;
 
-    fireEvent.change(screen.getByLabelText(/Tipo de particula/), { target: { value: "photon" } });
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText(/Tipo de partícula/), { target: { value: "photon" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
     fireEvent.change(numberInput(/Energia/), { target: { value: "2" } });
     fireEvent.change(numberInput(/Momento angular/), { target: { value: "4" } });
 
@@ -309,6 +449,7 @@ describe("simulacao classica atomica", () => {
   it("usa um unico snapshot e aplica potencial, orbita e metadados somente apos ambos terem sucesso", async () => {
     render(<App />);
     await waitForInitialSimulation();
+    openClassicAdvanced();
     const potentialBefore = screen.getByTestId("potential-plot").dataset.plot;
     const orbitBefore = screen.getByTestId("orbit-plot").dataset.plot;
     const metadataBefore = screen.getByTestId("applied-metadata").textContent;
@@ -317,14 +458,14 @@ describe("simulacao classica atomica", () => {
     simulateOrbit.mockImplementationOnce(() => nextOrbit.promise);
     fetchVeff.mockImplementationOnce(() => nextPotential.promise);
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
     fireEvent.change(numberInput(/Momento angular/), { target: { value: "5" } });
     fireEvent.change(numberInput(/Energia/), { target: { value: "1.2" } });
     fireEvent.change(numberInput(/Raio inicial/), { target: { value: "15" } });
-    fireEvent.change(screen.getByLabelText(/Direcao radial/), { target: { value: "out" } });
-    fireEvent.change(numberInput(/Voltas/), { target: { value: "8" } });
-    fireEvent.change(numberInput(/Pontos da orbita/), { target: { value: "1200" } });
-    fireEvent.change(numberInput(/Pontos Veff/), { target: { value: "700" } });
+    fireEvent.change(screen.getByLabelText(/Sentido inicial/), { target: { value: "out" } });
+    fireEvent.change(numberInput(/Número máximo de voltas/i), { target: { value: "8" } });
+    fireEvent.change(numberInput(/Pontos usados na trajetória/), { target: { value: "1200" } });
+    fireEvent.change(numberInput(/Pontos usados no potencial/), { target: { value: "700" } });
     fireEvent.click(generateButton());
 
     await waitFor(() => expect(simulateOrbit).toHaveBeenCalledTimes(2));
@@ -358,7 +499,7 @@ describe("simulacao classica atomica", () => {
     expect(potentialPayload.r_min).toBeCloseTo(4.1);
     expect(potentialPayload.r_max).toBeCloseTo(60);
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "3" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "3" } });
     expect(orbitPayload.M).toBe(2);
     expect(potentialPayload.M).toBe(2);
 
@@ -484,7 +625,7 @@ describe("simulacao classica atomica", () => {
     simulateOrbit.mockImplementationOnce(() => nextOrbit.promise);
     fetchVeff.mockImplementationOnce(() => nextPotential.promise);
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
     fireEvent.click(generateButton());
     await waitFor(() => expect(fetchVeff).toHaveBeenCalledTimes(2));
 
@@ -519,7 +660,7 @@ describe("simulacao classica atomica", () => {
     simulateOrbit.mockImplementationOnce(() => nextOrbit.promise);
     fetchVeff.mockImplementationOnce(() => nextPotential.promise);
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
     fireEvent.click(generateButton());
     await waitFor(() => expect(simulateOrbit).toHaveBeenCalledTimes(2));
 
@@ -546,43 +687,46 @@ describe("simulacao classica atomica", () => {
   it("Restaurar padrao muda apenas os campos e so aplica os padroes apos Gerar", async () => {
     render(<App />);
     await waitForInitialSimulation();
+    openClassicAdvanced();
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
     fireEvent.click(generateButton());
     await waitFor(() => expect(readPlot("potential-plot").layout.shapes[0].x0).toBe(4));
     const callsAfterNonDefault = simulateOrbit.mock.calls.length;
     const potentialNonDefault = screen.getByTestId("potential-plot").dataset.plot;
     const orbitNonDefault = screen.getByTestId("orbit-plot").dataset.plot;
     const useEnergyCheckbox = screen.getByRole("checkbox", { name: /Usar Ebar/i });
-    const autoRangeCheckbox = screen.getByRole("checkbox", { name: /Auto r_min/i });
+    const autoRangeCheckbox = screen.getByRole("checkbox", {
+      name: /Ajustar automaticamente o intervalo do potencial/i,
+    });
 
     fireEvent.click(useEnergyCheckbox);
     fireEvent.click(autoRangeCheckbox);
-    fireEvent.change(screen.getByLabelText(/Tipo de particula/), { target: { value: "photon" } });
+    fireEvent.change(screen.getByLabelText(/Tipo de partícula/), { target: { value: "photon" } });
     fireEvent.change(numberInput(/Energia/), { target: { value: "2" } });
     fireEvent.change(numberInput(/Momento angular/), { target: { value: "8" } });
     fireEvent.change(numberInput(/Raio inicial/), { target: { value: "25" } });
-    fireEvent.change(screen.getByLabelText(/Direcao radial/), { target: { value: "out" } });
-    fireEvent.change(numberInput(/Voltas/), { target: { value: "12" } });
-    fireEvent.change(numberInput(/Pontos da orbita/), { target: { value: "5000" } });
+    fireEvent.change(screen.getByLabelText(/Sentido inicial/), { target: { value: "out" } });
+    fireEvent.change(numberInput(/Número máximo de voltas/i), { target: { value: "12" } });
+    fireEvent.change(numberInput(/Pontos usados na trajetória/), { target: { value: "5000" } });
     fireEvent.change(numberInput(/^r_min/), { target: { value: "2.5" } });
     fireEvent.change(numberInput(/^r_max/), { target: { value: "80" } });
-    fireEvent.change(numberInput(/Pontos Veff/), { target: { value: "3000" } });
+    fireEvent.change(numberInput(/Pontos usados no potencial/), { target: { value: "3000" } });
     expect(useEnergyCheckbox.checked).toBe(false);
     expect(autoRangeCheckbox.checked).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: /Restaurar padrao/i }));
 
-    expect(numberInput(/Massa central/).value).toBe("1");
-    expect(screen.getByLabelText(/Tipo de particula/).value).toBe("massive");
+    expect(numberInput(/Massa do buraco negro/).value).toBe("1");
+    expect(screen.getByLabelText(/Tipo de partícula/).value).toBe("massive");
     expect(numberInput(/Energia/).value).toBe("1.05");
     expect(numberInput(/Momento angular/).value).toBe("4.2");
     expect(numberInput(/Raio inicial/).value).toBe("20");
-    expect(screen.getByLabelText(/Direcao radial/).value).toBe("in");
-    expect(numberInput(/Voltas/).value).toBe("6");
-    expect(numberInput(/Pontos da orbita/).value).toBe("4000");
-    expect(numberInput(/Pontos Veff/).value).toBe("2000");
-    expect(useEnergyCheckbox.checked).toBe(true);
+    expect(screen.getByLabelText(/Sentido inicial/).value).toBe("in");
+    expect(numberInput(/Número máximo de voltas/i).value).toBe("6");
+    expect(numberInput(/Pontos usados na trajetória/).value).toBe("4000");
+    expect(numberInput(/Pontos usados no potencial/).value).toBe("2000");
+    expect(screen.getByRole("checkbox", { name: /Usar Ebar/i }).checked).toBe(true);
     expect(autoRangeCheckbox.checked).toBe(true);
     expect(screen.getByTestId("potential-plot").dataset.plot).toBe(potentialNonDefault);
     expect(screen.getByTestId("orbit-plot").dataset.plot).toBe(orbitNonDefault);
@@ -605,13 +749,13 @@ describe("simulacao classica atomica", () => {
     await waitForInitialSimulation();
     expect(screen.queryByTestId("pending-changes")).toBeNull();
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
     expect(screen.getByTestId("pending-changes").textContent).toMatch(/alterações não aplicadas/i);
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "1" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "1" } });
     expect(screen.queryByTestId("pending-changes")).toBeNull();
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "2" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "2" } });
     fireEvent.click(generateButton());
     await waitFor(() => expect(screen.queryByTestId("pending-changes")).toBeNull());
     expect(readPlot("potential-plot").layout.shapes[0].x0).toBe(4);
@@ -623,7 +767,7 @@ describe("simulacao classica atomica", () => {
     const potentialBefore = screen.getByTestId("potential-plot").dataset.plot;
     const orbitBefore = screen.getByTestId("orbit-plot").dataset.plot;
 
-    fireEvent.change(numberInput(/Massa central/), { target: { value: "0" } });
+    fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "0" } });
     fireEvent.click(generateButton());
 
     await waitFor(() => expect(screen.getAllByText(/Massa central invalida/)).toHaveLength(2));

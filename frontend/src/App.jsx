@@ -24,6 +24,10 @@ export default function App() {
     classic: null,
     legacy: null,
   });
+  const [advancedSections, setAdvancedSections] = useState({
+    classic: false,
+    legacy: false,
+  });
   const isNarrowViewport = useMediaQuery(NARROW_VIEWPORT_QUERY);
   const isCompactLandscape = useMediaQuery(COMPACT_LANDSCAPE_QUERY);
   const plotsStackedByViewport = useMediaQuery(STACKED_PLOTS_QUERY);
@@ -39,6 +43,13 @@ export default function App() {
     setPanelOverrides((current) => ({
       ...current,
       [mode]: !(current[mode] ?? isMobileLayout),
+    }));
+  };
+
+  const toggleAdvancedParameters = (mode) => {
+    setAdvancedSections((current) => ({
+      ...current,
+      [mode]: !current[mode],
     }));
   };
 
@@ -112,6 +123,8 @@ export default function App() {
             <ParameterPanel
               collapsed={classicPanelCollapsed}
               onToggleCollapsed={() => toggleParameterPanel("classic")}
+              advancedExpanded={advancedSections.classic}
+              onToggleAdvanced={() => toggleAdvancedParameters("classic")}
               draftParams={schwarzschild.draftParams}
               setNum={schwarzschild.setNum}
               setStr={schwarzschild.setStr}
@@ -161,6 +174,8 @@ export default function App() {
             <LegacyNcParameterPanel
               collapsed={legacyPanelCollapsed}
               onToggleCollapsed={() => toggleParameterPanel("legacy")}
+              advancedExpanded={advancedSections.legacy}
+              onToggleAdvanced={() => toggleAdvancedParameters("legacy")}
               legacyParams={legacy.legacyParams}
               legacyTraj={legacy.legacyTraj}
               legacyVeff={legacy.legacyVeff}

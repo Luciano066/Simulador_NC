@@ -350,6 +350,47 @@ describe("interface responsiva mobile", () => {
     expect(hookState.runClassic).toHaveBeenCalledTimes(1);
   });
 
+  it("mantém opções avançadas fechadas, um único CTA e marca apenas sliders ocultáveis no mobile", () => {
+    setMobilePortrait();
+    const { container } = render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar parâmetros" }));
+    const classicCard = container.querySelector("#classic-panel .parameter-card");
+    const classicAdvanced = classicCard.querySelector("#classic-advanced-parameters");
+    expect(classicAdvanced.hidden).toBe(true);
+    expect(within(classicCard).getByRole("button", { name: "Mostrar opções avançadas" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    fireEvent.click(within(classicCard).getByRole("button", { name: "Mostrar opções avançadas" }));
+    expect(classicAdvanced.hidden).toBe(false);
+    expect(classicCard.querySelectorAll(".primary-action")).toHaveLength(1);
+
+    const massField = within(classicCard)
+      .getByLabelText(/Massa do buraco negro/, { selector: 'input[type="number"]' })
+      .closest("label");
+    const angularField = within(classicCard)
+      .getByLabelText(/Momento angular/, { selector: 'input[type="number"]' })
+      .closest("label");
+    const turnsField = within(classicCard)
+      .getByLabelText(/Número máximo de voltas/i, { selector: 'input[type="number"]' })
+      .closest("label");
+    expect(massField.querySelector('input[type="range"]')?.classList.contains("mobile-slider")).toBe(true);
+    expect(angularField.querySelector('input[type="range"]')?.classList.contains("mobile-slider")).toBe(true);
+    expect(turnsField.querySelector('input[type="range"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Modelo não comutativo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar parâmetros" }));
+    const legacyCard = container.querySelector("#legacy-panel .parameter-card");
+    const thetaField = within(legacyCard)
+      .getByLabelText(/Parâmetro de não comutatividade/, { selector: 'input[type="number"]' })
+      .closest("label");
+    const thetaSlider = thetaField.querySelector('input[type="range"]');
+    expect(legacyCard.querySelector("#legacy-advanced-parameters").hidden).toBe(true);
+    expect(thetaSlider).toBeTruthy();
+    expect(thetaSlider.classList.contains("mobile-slider")).toBe(false);
+    expect(legacyCard.querySelectorAll(".primary-action")).toHaveLength(1);
+  });
+
   it("inicia expandida no desktop e preserva exatamente a configuração e as legendas desktop", () => {
     const { container } = render(<App />);
 
@@ -371,8 +412,8 @@ describe("interface responsiva mobile", () => {
         yref: "paper",
         y: 0.98,
         yanchor: "top",
-        bgcolor: "rgba(15, 23, 42, 0.86)",
-        borderwidth: 1,
+        bgcolor: "rgba(0,0,0,0)",
+        borderwidth: 0,
         font: { size: 11, color: "#e5e7eb" },
         maxheight: 0.38,
       });
@@ -499,8 +540,9 @@ describe("interface responsiva mobile", () => {
 
     const classicCard = container.querySelector("#classic-panel .parameter-card");
     expectControlsToHaveLabels(classicCard);
-    expect(within(classicCard).getByLabelText(/Massa central/, { selector: 'input[type="number"]' })).toBeTruthy();
-    expect(within(classicCard).getByLabelText("Massa central (controle deslizante)")).toBeTruthy();
+    expect(within(classicCard).getByLabelText(/Massa do buraco negro/, { selector: 'input[type="number"]' })).toBeTruthy();
+    expect(within(classicCard).getByLabelText("Massa do buraco negro (controle deslizante)")).toBeTruthy();
+    fireEvent.click(within(classicCard).getByRole("button", { name: "Mostrar opções avançadas" }));
     expect(within(classicCard).getByRole("checkbox", { name: "Usar Ebar" })).toBeTruthy();
 
     fireEvent.click(legacyTab);
@@ -534,6 +576,25 @@ describe("interface responsiva mobile", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(content.hidden).toBe(true);
+  });
+
+  it("mantém no mobile a estrutura semântica usada pela tipografia da explicação", () => {
+    setMobilePortrait();
+    const { container } = render(<App />);
+    const explanation = container.querySelector(".simulator-explanation");
+    const toggle = within(explanation).getByRole("button", { name: /Entenda o simulador/ });
+
+    expect(container.querySelector(".page").dataset.mobileLayout).toBe("true");
+    expect(toggle.querySelector(".eyebrow")).toBeTruthy();
+    expect(toggle.querySelector(".explanation-title")).toBeTruthy();
+
+    fireEvent.click(toggle);
+    const content = explanation.querySelector(".explanation-content");
+    expect(content.hidden).toBe(false);
+    expect(content.querySelector(".explanation-intro")).toBeTruthy();
+    expect(content.querySelector(".explanation-grid")).toBeTruthy();
+    expect(content.querySelectorAll(".explanation-grid > section")).toHaveLength(4);
+    expect(content.querySelector(".parameter-definitions")).toBeTruthy();
   });
 
   it("mantém erros completos e um resumo visíveis quando o painel está recolhido", () => {
@@ -594,8 +655,8 @@ describe("interface responsiva mobile", () => {
         yref: "paper",
         y: 0.02,
         yanchor: "bottom",
-        bgcolor: "rgba(15, 23, 42, 0.86)",
-        borderwidth: 1,
+        bgcolor: "rgba(0,0,0,0)",
+        borderwidth: 0,
         font: { size: 10, color: "#e5e7eb" },
         itemwidth: 30,
         maxheight: 0.32,
@@ -651,6 +712,8 @@ describe("interface responsiva mobile", () => {
         yref: "paper",
         y: 0.02,
         yanchor: "bottom",
+        bgcolor: "rgba(0,0,0,0)",
+        borderwidth: 0,
         font: { size: 10, color: "#e5e7eb" },
       });
     });
