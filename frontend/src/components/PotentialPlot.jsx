@@ -1,24 +1,20 @@
-import Plot from "react-plotly.js";
+import { memo } from "react";
+import { compactInternalLegend } from "../utils/plot";
+import { ResponsivePlot } from "./ResponsivePlot";
 
-export function PotentialPlot({
-  p,
-  veff,
-  energyParam,
-  energyLabel,
-  critPoints,
-  potentialStats,
-  horizon,
-  photonSphere,
-  plotTheme,
-  baseLayout,
-  axisBase,
-}) {
+export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey, plotTheme, baseLayout, axisBase }) {
+  const veff = simulation?.potential;
+  const energyParam = simulation?.energyParam;
+  const energyLabel = simulation?.energyLabel;
+  const critPoints = simulation?.critPoints ?? [];
+  const potentialStats = simulation?.potentialStats;
+
   return (
     <article>
       <div className="programa">
-        <h5>Potencial efetivo classico</h5>
-        <div className="graf1 plot-card">
-          <Plot
+        <h3 className="card-heading">Potencial efetivo clássico</h3>
+        <ResponsivePlot
+            resizeKey={resizeKey}
             data={[
               {
                 x: veff?.r ?? [],
@@ -49,41 +45,42 @@ export function PotentialPlot({
             ]}
             layout={{
               ...baseLayout,
-              title: "Potencial efetivo classico",
+              title: "Potencial efetivo clássico",
+              uirevision: simulation?.generationId ?? "initial-pending",
+              legend: compactInternalLegend(plotTheme),
               xaxis: { title: "r", ...axisBase },
               yaxis: {
                 title: "U_eff",
                 ...axisBase,
-                range: p.particle === "massive" ? [-0.5, (potentialStats?.vmax ?? 0) + 0.1] : undefined,
+                range:
+                  simulation?.params.particle === "massive" ? [-0.5, (potentialStats?.vmax ?? 0) + 0.1] : undefined,
               },
-              shapes: [
-                {
-                  type: "line",
-                  x0: horizon,
-                  x1: horizon,
-                  y0: 0,
-                  y1: 1,
-                  xref: "x",
-                  yref: "paper",
-                  line: { width: 2, dash: "dot", color: plotTheme.accent },
-                },
-                {
-                  type: "line",
-                  x0: photonSphere,
-                  x1: photonSphere,
-                  y0: 0,
-                  y1: 1,
-                  xref: "x",
-                  yref: "paper",
-                  line: { width: 1, dash: "dash", color: plotTheme.grid },
-                },
-              ],
+              shapes: simulation
+                ? [
+                    {
+                      type: "line",
+                      x0: simulation.horizon,
+                      x1: simulation.horizon,
+                      y0: 0,
+                      y1: 1,
+                      xref: "x",
+                      yref: "paper",
+                      line: { width: 2, dash: "dot", color: plotTheme.accent },
+                    },
+                    {
+                      type: "line",
+                      x0: simulation.photonSphere,
+                      x1: simulation.photonSphere,
+                      y0: 0,
+                      y1: 1,
+                      xref: "x",
+                      yref: "paper",
+                      line: { width: 1, dash: "dash", color: plotTheme.grid },
+                    },
+                  ]
+                : [],
             }}
-            config={{ responsive: true, displaylogo: false }}
-            useResizeHandler
-            style={{ width: "100%" }}
           />
-        </div>
 
         {veff && (
           <div className="valor">
@@ -92,11 +89,13 @@ export function PotentialPlot({
           </div>
         )}
 
-        <p className="note">
-          Se der &quot;sem orbita&quot;, normalmente e porque <strong>{energyLabel} &lt; U_eff(r0)</strong>{" "}
-          (regiao proibida).
-        </p>
+        {simulation && (
+          <p className="note">
+            Se der &quot;sem orbita&quot;, normalmente e porque <strong>{energyLabel} &lt; U_eff(r0)</strong>{" "}
+            (regiao proibida).
+          </p>
+        )}
       </div>
     </article>
   );
-}
+});

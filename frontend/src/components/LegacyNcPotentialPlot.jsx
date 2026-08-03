@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import Plot from "react-plotly.js";
+import { compactInternalLegend } from "../utils/plot";
+import { ResponsivePlot } from "./ResponsivePlot";
 
 function finiteLegacyPoints(legacyVeff) {
   return (legacyVeff?.r ?? [])
     .map((r, i) => ({ r, v: legacyVeff?.V_eff?.[i] }))
-    .filter((point) => Number.isFinite(point.r) && Number.isFinite(point.v));
+    .filter((point) => point.r > 0 && Number.isFinite(point.r) && Number.isFinite(point.v));
 }
 
 function percentile(sortedValues, q) {
@@ -56,7 +57,7 @@ function criticalTrace(points, name, symbol, color) {
   };
 }
 
-export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisBase }) {
+export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLayout, axisBase }) {
   const [showFullWell, setShowFullWell] = useState(false);
   const energy = legacyVeff?.meta?.energy_level ?? null;
   const theta = legacyVeff?.meta?.theta ?? null;
@@ -84,21 +85,28 @@ export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisB
   return (
     <article>
       <div className="programa">
-        <h5>Potencial efetivo NC TCC/legado</h5>
-        <label className="field inline-check">
-          <input type="checkbox" checked={showFullWell} onChange={(event) => setShowFullWell(event.target.checked)} />
-          Mostrar poco completo
-        </label>
-        <div className="graf1 plot-card">
-          {hasPotentialData ? (
-            <Plot
+        <div className="plot-card-header">
+          <h3 className="card-heading">Potencial efetivo não comutativo</h3>
+          <label className="field inline-check" htmlFor="legacy-show-full-well">
+            <input
+              id="legacy-show-full-well"
+              type="checkbox"
+              checked={showFullWell}
+              onChange={(event) => setShowFullWell(event.target.checked)}
+            />
+            Mostrar poço completo
+          </label>
+        </div>
+        {hasPotentialData ? (
+          <ResponsivePlot
+              resizeKey={resizeKey}
               data={[
                 {
                   x: rValues,
                   y: vValues,
                   type: "scatter",
                   mode: "lines",
-                  name: "V_eff legado",
+                  name: "V_eff NC",
                 },
                 {
                   x: Number.isFinite(energy) ? rValues : [],
@@ -112,7 +120,8 @@ export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisB
               ]}
               layout={{
                 ...baseLayout,
-                title: "Potencial polinomial NC TCC/legado",
+                title: "Potencial efetivo não comutativo",
+                legend: compactInternalLegend(plotTheme),
                 xaxis: { title: "r", range: xRange, ...axisBase },
                 yaxis: {
                   title: "V_eff(r)",
@@ -149,7 +158,7 @@ export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisB
                     y: 0.96,
                     xref: "x",
                     yref: "paper",
-                    text: "Maior concentração da massa",
+                    text: "Concentração máxima",
                     showarrow: false,
                     align: "center",
                     font: { size: 11, color: plotTheme.text },
@@ -159,14 +168,12 @@ export function LegacyNcPotentialPlot({ legacyVeff, plotTheme, baseLayout, axisB
                   },
                 ],
               }}
-              config={{ responsive: true, displaylogo: false }}
-              useResizeHandler
-              style={{ width: "100%" }}
             />
-          ) : (
-            <div className="empty-plot">Nenhum dado de potencial recebido ainda. Clique em Gerar Potencial NC Legado.</div>
-          )}
-        </div>
+        ) : (
+          <div className="graf1 plot-card">
+            <div className="empty-plot">Nenhum dado de potencial recebido ainda. Clique em Gerar simulação.</div>
+          </div>
+        )}
 
         {legacyVeff && hasPotentialData && (
           <div className="valor">
