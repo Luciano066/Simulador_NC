@@ -16,7 +16,7 @@ export function CompactParameterActions({
         disabled={loading}
         className="click primary-action panel-compact-primary"
       >
-        {loading ? "Calculando..." : "Gerar simulacao"}
+        {loading ? "Calculando..." : "Gerar simulação"}
       </button>
 
       {(loading || hasPendingChanges || errorLabels.length > 0) && (

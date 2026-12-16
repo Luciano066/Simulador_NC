@@ -151,7 +151,7 @@ describe("inputs numericos", () => {
     expect(input.value).toBe("2.5");
     expect(screen.getByTestId("classic-draft-type").textContent).toBe("number");
 
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
     await waitFor(() => expect(apiMocks.classicOrbit).toHaveBeenCalledTimes(2));
     expect(apiMocks.classicOrbit.mock.calls[1][0].M).toBe(2.5);
     expect(typeof apiMocks.classicOrbit.mock.calls[1][0].M).toBe("number");
@@ -176,7 +176,7 @@ describe("inputs numericos", () => {
     expect(input.value).toBe("0.075");
     expect(screen.getByTestId("legacy-draft-type").textContent).toBe("number");
 
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
     await waitFor(() => expect(apiMocks.legacyOrbit).toHaveBeenCalledTimes(2));
     expect(apiMocks.legacyOrbit.mock.calls[1][0].theta).toBe(0.075);
     expect(typeof apiMocks.legacyOrbit.mock.calls[1][0].theta).toBe("number");

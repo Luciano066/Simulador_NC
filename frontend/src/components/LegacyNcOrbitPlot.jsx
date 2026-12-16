@@ -53,7 +53,7 @@ function circleTrace(radius, count = 160) {
   return { x, y };
 }
 
-export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout, axisBase }) {
+export function LegacyNcOrbitPlot({ legacyTraj, loading = false, resizeKey, plotTheme, baseLayout, axisBase }) {
   const { x: xPlot, y: yPlot } = downsampleWithBreaks(legacyTraj?.x ?? [], legacyTraj?.y ?? [], 7000);
   const finiteTrajectoryPoints = xPlot
     .map((x, index) => ({ x, y: yPlot[index] }))
@@ -87,7 +87,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
           y0: -massConcentrationRadius,
           x1: massConcentrationRadius,
           y1: massConcentrationRadius,
-          line: { width: 2, dash: "dot", color: "rgba(96, 165, 250, 0.95)" },
+          line: { width: 2, dash: "dot", color: "rgba(255, 226, 166, 0.85)" },
         }
       : null;
   const captureCircle = Number.isFinite(captureRadius)
@@ -110,7 +110,11 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
         <div className="programa">
           <h3 className="card-heading">Órbita não comutativa</h3>
           <div className="graf1 plot-card">
-            <div className="empty-plot">Nenhuma trajetória calculada ainda. Clique em Gerar simulação.</div>
+            <div className="empty-plot">
+              {loading
+                ? "Calculando trajetória…"
+                : "Nenhuma trajetória calculada ainda. Clique em Gerar simulação."}
+            </div>
           </div>
         </div>
       </article>
@@ -139,7 +143,7 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
                 type: "scatter",
                 mode: "lines",
                 name: "Concentração máxima",
-                line: { width: 2, dash: "dot", color: "rgba(96, 165, 250, 0.95)" },
+                line: { width: 2, dash: "dot", color: "rgba(255, 226, 166, 0.85)" },
                 hoverinfo: "skip",
                 showlegend: Number.isFinite(massConcentrationRadius) && massConcentrationRadius > 0,
               },
@@ -155,8 +159,8 @@ export function LegacyNcOrbitPlot({ legacyTraj, resizeKey, plotTheme, baseLayout
             layout={{
               ...baseLayout,
               title: "Trajetória orbital não comutativa",
-              xaxis: { title: "x", range: ranges?.xRange, ...axisBase },
-              yaxis: { title: "y", scaleanchor: "x", scaleratio: 1, range: ranges?.yRange, ...axisBase },
+              xaxis: { title: { text: "x" }, range: ranges?.xRange, ...axisBase },
+              yaxis: { title: { text: "y" }, scaleanchor: "x", scaleratio: 1, range: ranges?.yRange, ...axisBase },
               legend: compactInternalLegend(plotTheme, "left"),
               hovermode: "closest",
               uirevision: "keep-zoom",

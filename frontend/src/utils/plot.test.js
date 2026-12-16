@@ -4,9 +4,35 @@ import {
   MOBILE_MODEBAR_BUTTONS,
   ULTRA_NARROW_MODEBAR_BUTTONS,
   compactInternalLegend,
+  downsampleXY,
   getPlotlyConfig,
   getResponsivePlotLayout,
 } from "./plot";
+
+describe("downsampleXY", () => {
+  it("devolve os arrays originais quando ja cabem no limite", () => {
+    const x = [0, 1, 2];
+    const y = [3, 4, 5];
+    const result = downsampleXY(x, y, 3);
+
+    expect(result.x).toBe(x);
+    expect(result.y).toBe(y);
+  });
+
+  it("respeita o limite e preserva o primeiro e o ultimo ponto", () => {
+    for (const n of [5001, 7919, 50000]) {
+      const x = Array.from({ length: n }, (_, index) => index);
+      const y = x.map((value) => value * 2);
+      const result = downsampleXY(x, y, 5000);
+
+      expect(result.x.length).toBeLessThanOrEqual(5000);
+      expect(result.x.length).toBe(result.y.length);
+      expect(result.x[0]).toBe(0);
+      expect(result.x.at(-1)).toBe(n - 1);
+      expect(result.y.at(-1)).toBe(2 * (n - 1));
+    }
+  });
+});
 
 describe("getPlotlyConfig", () => {
   it("preserva exatamente as opcoes de desktop e fixa a configuracao responsiva", () => {
@@ -119,7 +145,7 @@ describe("getResponsivePlotLayout", () => {
       borderwidth: 0,
       font: { size: 10, color: "#e5e7eb" },
       itemwidth: 30,
-      maxheight: 0.32,
+      maxheight: 0.5,
     });
     expect(responsive.legend).not.toBe(layout.legend);
     expect(responsive.legend.font).not.toBe(layout.legend.font);

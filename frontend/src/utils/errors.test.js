@@ -31,6 +31,6 @@ describe("toFriendlyErrorMessage", () => {
   it("preserva os mapeamentos amigáveis existentes", () => {
     expect(
       toFriendlyErrorMessage(new Error("r0 deve ser > 2M"), "http://localhost:8000"),
-    ).toBe("Raio inicial invalido. Use r0 > 2M para iniciar fora do horizonte.");
+    ).toBe("Raio inicial inválido. Use r0 > 2M para iniciar fora do horizonte.");
   });
 });

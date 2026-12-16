@@ -2,13 +2,17 @@ export function downsampleXY(x, y, maxPoints = 7000) {
   const n = Math.min(x.length, y.length);
   if (n <= maxPoints) return { x, y };
 
-  const step = Math.ceil(n / maxPoints);
+  // Passo uniforme que sempre preserva o último ponto, para a curva chegar ao
+  // fim do intervalo e o marcador de fim da órbita ficar no ponto real.
+  const step = Math.ceil((n - 1) / Math.max(1, maxPoints - 1));
   const xd = [];
   const yd = [];
-  for (let i = 0; i < n; i += step) {
+  for (let i = 0; i < n - 1; i += step) {
     xd.push(x[i]);
     yd.push(y[i]);
   }
+  xd.push(x[n - 1]);
+  yd.push(y[n - 1]);
 
   return { x: xd, y: yd };
 }
@@ -94,7 +98,9 @@ export function getResponsivePlotLayout(layout, isCompact) {
               size: 10,
             },
             itemwidth: 30,
-            maxheight: 0.32,
+            // Com 0.32, legendas de 4 itens ganhavam barra de rolagem no celular
+            // e, com o aparelho deitado, escondiam o último item.
+            maxheight: 0.5,
           },
         }
       : {}),

@@ -150,12 +150,9 @@ vi.mock("./hooks/useLegacyNcSimulation", () => ({
   }),
 }));
 
-vi.mock("plotly.js/dist/plotly", () => ({
-  default: { Plots: { resize: hookState.resizePlot } },
-}));
-
-vi.mock("react-plotly.js", () => ({
-  default: ({ config, data, layout, style }) => (
+vi.mock("./lib/plotly", () => ({
+  Plotly: { Plots: { resize: hookState.resizePlot } },
+  Plot: ({ config, data, layout, style }) => (
     <div
       data-testid="plotly-plot"
       data-config={JSON.stringify(config)}
@@ -344,7 +341,7 @@ describe("interface responsiva mobile", () => {
     expect(screen.getByRole("button", { name: "Mostrar parâmetros" }).getAttribute("aria-expanded")).toBe("false");
 
     const card = container.querySelector(".parameter-card");
-    const generate = within(card).getByRole("button", { name: "Gerar simulacao" });
+    const generate = within(card).getByRole("button", { name: "Gerar simulação" });
     expect(card.querySelectorAll(".primary-action")).toHaveLength(1);
     fireEvent.click(generate);
     expect(hookState.runClassic).toHaveBeenCalledTimes(1);
@@ -406,7 +403,7 @@ describe("interface responsiva mobile", () => {
 
       const layout = readData(plot, "layout");
       expect(layout.height).toBe(440);
-      expect(layout.margin).toEqual({ l: 48, r: 14, t: 46, b: 42 });
+      expect(layout.margin).toEqual({ l: 48, r: 14, t: 32, b: 42 });
       expect(layout.legend).toMatchObject({
         xref: "paper",
         yref: "paper",
@@ -414,7 +411,7 @@ describe("interface responsiva mobile", () => {
         yanchor: "top",
         bgcolor: "rgba(0,0,0,0)",
         borderwidth: 0,
-        font: { size: 11, color: "#e5e7eb" },
+        font: { size: 11, color: "#e9ddd1" },
         maxheight: 0.38,
       });
     });
@@ -585,7 +582,7 @@ describe("interface responsiva mobile", () => {
     const toggle = within(explanation).getByRole("button", { name: /Entenda o simulador/ });
 
     expect(container.querySelector(".page").dataset.mobileLayout).toBe("true");
-    expect(toggle.querySelector(".eyebrow")).toBeTruthy();
+    expect(toggle.querySelector(".eyebrow")).toBeNull();
     expect(toggle.querySelector(".explanation-title")).toBeTruthy();
 
     fireEvent.click(toggle);
@@ -657,9 +654,9 @@ describe("interface responsiva mobile", () => {
         yanchor: "bottom",
         bgcolor: "rgba(0,0,0,0)",
         borderwidth: 0,
-        font: { size: 10, color: "#e5e7eb" },
+        font: { size: 10, color: "#e9ddd1" },
         itemwidth: 30,
-        maxheight: 0.32,
+        maxheight: 0.5,
       });
       expect(layout.legend.x).toBeGreaterThanOrEqual(0);
       expect(layout.legend.x).toBeLessThanOrEqual(1);
@@ -669,7 +666,7 @@ describe("interface responsiva mobile", () => {
     expect(readData(plots[0], "layout").legend.x).toBe(0.98);
     expect(readData(plots[1], "layout").legend.x).toBe(0.02);
     expect(readData(plots[0], "traces")).toEqual(["U_eff(r)", "Ebar", "extremos"]);
-    expect(readData(plots[1], "traces")).toEqual(["trajetoria", "inicio", "fim", "BH"]);
+    expect(readData(plots[1], "traces")).toEqual(["trajetória", "início", "fim", "BH"]);
   });
 
   it("mantém CTA, estados, erros, poço completo e plots mobile no modo não comutativo recolhido", () => {
@@ -685,7 +682,7 @@ describe("interface responsiva mobile", () => {
 
     expect(panel.querySelector("#legacy-parameters-content").hidden).toBe(true);
     expect(card.querySelectorAll(".primary-action")).toHaveLength(1);
-    fireEvent.click(within(card).getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Gerar simulação" }));
     expect(hookState.runLegacy).toHaveBeenCalledTimes(1);
     expect(within(card).getAllByRole("alert")).toHaveLength(2);
     expect(within(card).getByRole("status").textContent).toMatch(/Alterações não aplicadas/i);
@@ -714,7 +711,7 @@ describe("interface responsiva mobile", () => {
         yanchor: "bottom",
         bgcolor: "rgba(0,0,0,0)",
         borderwidth: 0,
-        font: { size: 10, color: "#e5e7eb" },
+        font: { size: 10, color: "#e9ddd1" },
       });
     });
   });

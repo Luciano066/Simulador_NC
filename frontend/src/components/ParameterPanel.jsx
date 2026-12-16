@@ -46,11 +46,10 @@ export function ParameterPanel({
       <div className="programa">
         <div className="card-title-row">
           <div>
-            <p className="eyebrow">Entrada</p>
             <h3 className="card-heading">Parâmetros</h3>
           </div>
           <div className="panel-header-actions">
-            <InfoBadge>{appliedParticle === "massive" ? "Massiva" : "Foton"}</InfoBadge>
+            <InfoBadge>{appliedParticle === "massive" ? "Massiva" : "Fóton"}</InfoBadge>
             <button
               type="button"
               className="panel-toggle"
@@ -306,10 +305,10 @@ export function ParameterPanel({
                 disabled={loading}
                 className="click primary-action"
               >
-                {loading ? "Calculando..." : "Gerar simulacao"}
+                {loading ? "Calculando..." : "Gerar simulação"}
               </button>
               <button type="button" onClick={resetDefaults} disabled={loading} className="click secondary-action">
-                Restaurar padrao
+                Restaurar padrão
               </button>
             </div>
           )}

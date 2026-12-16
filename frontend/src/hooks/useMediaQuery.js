@@ -3,7 +3,10 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 export const NARROW_VIEWPORT_QUERY = "(max-width: 680px)";
 export const TOUCH_VIEWPORT_QUERY =
   "(max-width: 1024px) and (hover: none) and (pointer: coarse)";
-export const STACKED_PLOTS_QUERY = `(max-width: 900px), ${TOUCH_VIEWPORT_QUERY}`;
+// De 1000 a 1319 px os parâmetros ocupam uma coluna à esquerda (ver index.css)
+// e sobra pouco espaço: os gráficos ficam um embaixo do outro.
+export const STACKED_PLOTS_QUERY =
+  `(max-width: 900px), (min-width: 1000px) and (max-width: 1319px), ${TOUCH_VIEWPORT_QUERY}`;
 export const COMPACT_LANDSCAPE_QUERY =
   "(max-width: 1024px) and (max-height: 500px) and (orientation: landscape)";
 export const LANDSCAPE_QUERY = "(orientation: landscape)";

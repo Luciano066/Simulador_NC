@@ -2,6 +2,14 @@ import { memo } from "react";
 import { compactInternalLegend } from "../utils/plot";
 import { ResponsivePlot } from "./ResponsivePlot";
 
+// Para corpos massivos, o topo da escala cobre a barreira e também a linha de
+// energia: com Ebar acima da barreira, a linha ficava fora do gráfico.
+function massiveYRange(potentialStats, energyParam) {
+  const barrierTop = potentialStats?.vmax ?? 0;
+  const top = Number.isFinite(energyParam) ? Math.max(barrierTop, energyParam) : barrierTop;
+  return [-0.5, top + 0.1];
+}
+
 export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey, plotTheme, baseLayout, axisBase }) {
   const veff = simulation?.potential;
   const energyParam = simulation?.energyParam;
@@ -29,6 +37,7 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey
                 type: "scatter",
                 mode: "lines",
                 name: energyLabel,
+                line: { color: plotTheme.energy, width: 1.5, dash: "dash" },
               },
               ...(critPoints.length
                 ? [
@@ -38,7 +47,7 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey
                       type: "scatter",
                       mode: "markers",
                       name: "extremos",
-                      marker: { size: 8, color: plotTheme.accent },
+                      marker: { size: 8, color: plotTheme.marker ?? plotTheme.accent },
                     },
                   ]
                 : []),
@@ -48,12 +57,12 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey
               title: "Potencial efetivo clássico",
               uirevision: simulation?.generationId ?? "initial-pending",
               legend: compactInternalLegend(plotTheme),
-              xaxis: { title: "r", ...axisBase },
+              xaxis: { title: { text: "r" }, ...axisBase },
               yaxis: {
-                title: "U_eff",
+                title: { text: "U_eff" },
                 ...axisBase,
                 range:
-                  simulation?.params.particle === "massive" ? [-0.5, (potentialStats?.vmax ?? 0) + 0.1] : undefined,
+                  simulation?.params.particle === "massive" ? massiveYRange(potentialStats, energyParam) : undefined,
               },
               shapes: simulation
                 ? [
@@ -65,7 +74,7 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey
                       y1: 1,
                       xref: "x",
                       yref: "paper",
-                      line: { width: 2, dash: "dot", color: plotTheme.accent },
+                      line: { width: 1.5, dash: "dot", color: plotTheme.muted ?? plotTheme.accent },
                     },
                     {
                       type: "line",
@@ -91,8 +100,8 @@ export const PotentialPlot = memo(function PotentialPlot({ simulation, resizeKey
 
         {simulation && (
           <p className="note">
-            Se der &quot;sem orbita&quot;, normalmente e porque <strong>{energyLabel} &lt; U_eff(r0)</strong>{" "}
-            (regiao proibida).
+            Se der &quot;sem órbita&quot;, normalmente é porque <strong>{energyLabel} &lt; U_eff(r0)</strong>{" "}
+            (região proibida).
           </p>
         )}
       </div>

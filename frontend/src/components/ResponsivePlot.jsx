@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
-import Plotly from "plotly.js/dist/plotly";
-import Plot from "react-plotly.js";
 import {
   COMPACT_PLOT_QUERY,
   ULTRA_NARROW_PLOT_QUERY,
   useMediaQuery,
 } from "../hooks/useMediaQuery";
+import { Plot, Plotly } from "../lib/plotly";
 import { getPlotlyConfig, getResponsivePlotLayout } from "../utils/plot";
 
 /**

@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
-import { compactInternalLegend } from "../utils/plot";
+import { compactInternalLegend, downsampleXY } from "../utils/plot";
 import { ResponsivePlot } from "./ResponsivePlot";
+
+// Acima disso a curva não fica visualmente mais suave, só mais lenta de desenhar.
+const MAX_PLOTTED_POTENTIAL_POINTS = 5000;
 
 function finiteLegacyPoints(legacyVeff) {
   return (legacyVeff?.r ?? [])
@@ -8,41 +11,42 @@ function finiteLegacyPoints(legacyVeff) {
     .filter((point) => point.r > 0 && Number.isFinite(point.r) && Number.isFinite(point.v));
 }
 
-function percentile(sortedValues, q) {
-  if (!sortedValues.length) return null;
-  const index = Math.min(sortedValues.length - 1, Math.max(0, Math.floor(q * (sortedValues.length - 1))));
-  return sortedValues[index];
+const EMPTY_CRITICAL_POINTS = Object.freeze({ maxima: [], minima: [] });
+
+function paddedRange(low, high, padFraction) {
+  if (!Number.isFinite(low) || !Number.isFinite(high)) return undefined;
+  const span = Math.max(high - low, 0.05 * Math.max(Math.abs(low), Math.abs(high)), 1e-9);
+  const pad = padFraction * span;
+  return [low - pad, high + pad];
 }
 
-function rangeFromValues(values, energy, fullScale) {
-  const finiteValues = values.filter((value) => Number.isFinite(value));
-  const rangeValues = fullScale
-    ? finiteValues
-    : (() => {
-        const sorted = [...finiteValues].sort((a, b) => a - b);
-        const p01 = percentile(sorted, 0.01);
-        const p99 = percentile(sorted, 0.99);
-        if (!Number.isFinite(p01) || !Number.isFinite(p99)) return finiteValues;
-        return finiteValues.filter((value) => value >= p01 && value <= p99);
-      })();
-
-  let ymin = Infinity;
-  let ymax = -Infinity;
-
-  for (const value of rangeValues) {
-    if (value < ymin) ymin = value;
-    if (value > ymax) ymax = value;
+// Escala completa: o mínimo e o máximo reais da curva, incluindo a parede perto de r → 0.
+function fullRange(values, energy) {
+  let low = Infinity;
+  let high = -Infinity;
+  for (const value of values) {
+    if (value < low) low = value;
+    if (value > high) high = value;
   }
-
   if (Number.isFinite(energy)) {
-    ymin = Math.min(ymin, energy);
-    ymax = Math.max(ymax, energy);
+    low = Math.min(low, energy);
+    high = Math.max(high, energy);
   }
+  return paddedRange(low, high, 0.08);
+}
 
-  if (!Number.isFinite(ymin) || !Number.isFinite(ymax)) return undefined;
-  const span = Math.max(1e-9, ymax - ymin);
-  const pad = 0.08 * span;
-  return [ymin - pad, ymax + pad];
+// Escala de foco: enquadra a linha de energia, os pontos críticos (poço e
+// barreira) e o valor no maior r. A parede perto de r → 0, que vai a ±∞, fica
+// fora de propósito: incluí-la achata o poço e a linha de energia junto do zero.
+function focusRange(values, energy, criticalPoints) {
+  const anchors = [
+    energy,
+    values[values.length - 1],
+    ...(criticalPoints.minima ?? []).map((point) => point.V_eff),
+    ...(criticalPoints.maxima ?? []).map((point) => point.V_eff),
+  ].filter(Number.isFinite);
+  if (!anchors.length) return fullRange(values, energy);
+  return paddedRange(Math.min(...anchors), Math.max(...anchors), 0.35);
 }
 
 function criticalTrace(points, name, symbol, color) {
@@ -57,7 +61,7 @@ function criticalTrace(points, name, symbol, color) {
   };
 }
 
-export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLayout, axisBase }) {
+export function LegacyNcPotentialPlot({ legacyVeff, loading = false, resizeKey, plotTheme, baseLayout, axisBase }) {
   const [showFullWell, setShowFullWell] = useState(false);
   const energy = legacyVeff?.meta?.energy_level ?? null;
   const theta = legacyVeff?.meta?.theta ?? null;
@@ -65,19 +69,29 @@ export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLa
   const massConcentrationRadius = Number.isFinite(legacyVeff?.meta?.mass_concentration_radius)
     ? legacyVeff.meta.mass_concentration_radius
     : 3.0 * Math.sqrt(Math.max(thetaForBand, 0));
-  const criticalPoints = legacyVeff?.meta?.critical_points ?? { maxima: [], minima: [] };
+  const criticalPoints = legacyVeff?.meta?.critical_points ?? EMPTY_CRITICAL_POINTS;
   const points = useMemo(() => finiteLegacyPoints(legacyVeff), [legacyVeff]);
   const rValues = useMemo(() => points.map((point) => point.r), [points]);
   const vValues = useMemo(() => points.map((point) => point.v), [points]);
-  const energyValues = useMemo(
-    () => (Number.isFinite(energy) ? rValues.map(() => energy) : []),
-    [energy, rValues],
+  const plotted = useMemo(
+    () => downsampleXY(rValues, vValues, MAX_PLOTTED_POTENTIAL_POINTS),
+    [rValues, vValues],
   );
-  const yRange = useMemo(() => rangeFromValues(vValues, energy, showFullWell), [energy, showFullWell, vValues]);
+  // A linha de energia é horizontal: as duas pontas bastam.
+  const energyLine = useMemo(() => {
+    if (!Number.isFinite(energy) || !rValues.length) return { x: [], y: [] };
+    return { x: [rValues[0], rValues[rValues.length - 1]], y: [energy, energy] };
+  }, [energy, rValues]);
+  // A escala usa todos os pontos, não só os desenhados, para não perder extremos.
+  const yRange = useMemo(
+    () => (showFullWell ? fullRange(vValues, energy) : focusRange(vValues, energy, criticalPoints)),
+    [criticalPoints, energy, showFullWell, vValues],
+  );
   const xRange = useMemo(() => {
-    const finiteR = rValues.filter((value) => Number.isFinite(value));
-    if (!finiteR.length && !Number.isFinite(massConcentrationRadius)) return undefined;
-    const xmax = Math.max(...finiteR, Number.isFinite(massConcentrationRadius) ? massConcentrationRadius : 0);
+    let xmax = Number.isFinite(massConcentrationRadius) ? massConcentrationRadius : 0;
+    for (const value of rValues) {
+      if (value > xmax) xmax = value;
+    }
     return [0, xmax > 0 ? xmax : 1];
   }, [massConcentrationRadius, rValues]);
   const hasPotentialData = points.length > 0;
@@ -102,29 +116,30 @@ export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLa
               resizeKey={resizeKey}
               data={[
                 {
-                  x: rValues,
-                  y: vValues,
+                  x: plotted.x,
+                  y: plotted.y,
                   type: "scatter",
                   mode: "lines",
                   name: "V_eff NC",
                 },
                 {
-                  x: Number.isFinite(energy) ? rValues : [],
-                  y: energyValues,
+                  x: energyLine.x,
+                  y: energyLine.y,
                   type: "scatter",
                   mode: "lines",
+                  line: { color: plotTheme.energy, width: 1.5, dash: "dash" },
                   name: legacyVeff?.meta?.energy_line_convention ?? (legacyVeff?.meta?.particle === "photon" ? "1/b^2" : "E"),
                 },
-                criticalTrace(criticalPoints.maxima ?? [], "maximos", "triangle-up", plotTheme.accent),
-                criticalTrace(criticalPoints.minima ?? [], "minimos", "triangle-down", "#10b981"),
+                criticalTrace(criticalPoints.maxima ?? [], "máximos", "triangle-up", plotTheme.marker ?? plotTheme.accent),
+                criticalTrace(criticalPoints.minima ?? [], "mínimos", "triangle-down", plotTheme.energy ?? "#ffe2a6"),
               ]}
               layout={{
                 ...baseLayout,
                 title: "Potencial efetivo não comutativo",
                 legend: compactInternalLegend(plotTheme),
-                xaxis: { title: "r", range: xRange, ...axisBase },
+                xaxis: { title: { text: "r" }, range: xRange, ...axisBase },
                 yaxis: {
-                  title: "V_eff(r)",
+                  title: { text: "V_eff(r)" },
                   ...axisBase,
                   range: yRange,
                 },
@@ -139,7 +154,7 @@ export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLa
                     yref: "paper",
                     layer: "below",
                     line: { width: 0 },
-                    fillcolor: "rgba(96, 165, 250, 0.25)",
+                    fillcolor: "rgba(255, 158, 69, 0.12)",
                   },
                   {
                     type: "line",
@@ -149,18 +164,22 @@ export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLa
                     y1: 1,
                     xref: "x",
                     yref: "paper",
-                    line: { width: 2, dash: "dash", color: "rgba(37, 99, 235, 0.85)" },
+                    line: { width: 1.5, dash: "dash", color: "rgba(255, 176, 102, 0.75)" },
                   },
                 ],
                 annotations: [
                   {
-                    x: massConcentrationRadius / 2,
+                    // Ancorado logo à direita da linha tracejada: centralizado na
+                    // faixa, que é estreita, o texto saía cortado pela borda esquerda.
+                    x: massConcentrationRadius,
+                    xanchor: "left",
+                    xshift: 4,
                     y: 0.96,
                     xref: "x",
                     yref: "paper",
                     text: "Concentração máxima",
                     showarrow: false,
-                    align: "center",
+                    align: "left",
                     font: { size: 11, color: plotTheme.text },
                     bgcolor: plotTheme.paper,
                     opacity: 0.82,
@@ -171,29 +190,33 @@ export function LegacyNcPotentialPlot({ legacyVeff, resizeKey, plotTheme, baseLa
             />
         ) : (
           <div className="graf1 plot-card">
-            <div className="empty-plot">Nenhum dado de potencial recebido ainda. Clique em Gerar simulação.</div>
+            <div className="empty-plot">
+              {loading
+                ? "Calculando potencial…"
+                : "Nenhum dado de potencial recebido ainda. Clique em Gerar simulação."}
+            </div>
           </div>
         )}
 
         {legacyVeff && hasPotentialData && (
           <div className="valor">
             potencial points: <strong>{points.length}</strong>
-            {Number.isFinite(energy) ? <> | nivel: <strong>{Number(energy).toFixed(6)}</strong></> : null}
+            {Number.isFinite(energy) ? <> | nível: <strong>{Number(energy).toFixed(6)}</strong></> : null}
             {Number.isFinite(legacyVeff.meta?.r_min) && Number.isFinite(legacyVeff.meta?.r_max) ? (
               <> | r: <strong>{Number(legacyVeff.meta.r_min).toFixed(3)} a {Number(legacyVeff.meta.r_max).toFixed(3)}</strong></>
             ) : null}
             {Number.isFinite(legacyVeff.meta?.V_min) ? <> | V_min: <strong>{Number(legacyVeff.meta.V_min).toExponential(3)}</strong></> : null}
             {Number.isFinite(legacyVeff.meta?.V_max) ? <> | V_max: <strong>{Number(legacyVeff.meta.V_max).toExponential(3)}</strong></> : null}
             {Number.isFinite(massConcentrationRadius) ? <> | r_massa: <strong>{Number(massConcentrationRadius).toFixed(4)}</strong></> : null}
-            {" | "}maximos: <strong>{criticalPoints.maxima?.length ?? 0}</strong>
-            {" | "}minimos: <strong>{criticalPoints.minima?.length ?? 0}</strong>
+            {" | "}máximos: <strong>{criticalPoints.maxima?.length ?? 0}</strong>
+            {" | "}mínimos: <strong>{criticalPoints.minima?.length ?? 0}</strong>
           </div>
         )}
 
         <p className="note">
           {showFullWell
-            ? "Escala completa: minimo e maximo reais da curva."
-            : "Zoom no potencial: escala por percentis 1-99 mantendo a linha de energia visivel."}
+            ? "Escala completa: mínimo e máximo reais da curva, incluindo a parede perto de r = 0."
+            : "Foco no poço: a escala enquadra a linha de energia e os pontos críticos; a parede perto de r = 0 sai do gráfico."}
         </p>
       </div>
     </article>

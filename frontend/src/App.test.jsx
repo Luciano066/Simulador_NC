@@ -17,16 +17,13 @@ vi.mock("./api/veff", () => ({
   fetchVeff: vi.fn(),
 }));
 
-vi.mock("plotly.js/dist/plotly", () => ({
-  default: { Plots: { resize: vi.fn() } },
-}));
-
 vi.mock("./hooks/useLegacyNcSimulation", () => ({
   useLegacyNcSimulation: () => ({}),
 }));
 
-vi.mock("react-plotly.js", () => ({
-  default: ({ data, layout }) => {
+vi.mock("./lib/plotly", () => ({
+  Plotly: { Plots: { resize: vi.fn() } },
+  Plot: ({ data, layout }) => {
     const testId = layout.title.startsWith("Potencial") ? "potential-plot" : "orbit-plot";
     return <output data-testid={testId} data-plot={JSON.stringify({ data, layout })} />;
   },
@@ -65,12 +62,17 @@ function readPlot(testId) {
   return JSON.parse(screen.getByTestId(testId).dataset.plot);
 }
 
+// Contornos da órbita (horizonte e esfera de fótons), sem as camadas do brilho em volta do horizonte.
+function orbitOutlines(plot) {
+  return plot.layout.shapes.filter((shape) => shape.line?.width !== 0);
+}
+
 function numberInput(label) {
   return screen.getByLabelText(label, { selector: 'input[type="number"]' });
 }
 
 function generateButton() {
-  return screen.getByRole("button", { name: /Gerar simulacao/i });
+  return screen.getByRole("button", { name: /Gerar simulação/i });
 }
 
 function openClassicAdvanced() {
@@ -116,7 +118,7 @@ describe("simulacao classica atomica", () => {
     const potential = readPlot("potential-plot");
     const orbit = readPlot("orbit-plot");
     expect(potential.data.find((trace) => trace.name === "U_eff(r)").y).toEqual([1, 1.1, 1.2]);
-    expect(orbit.data.find((trace) => trace.name === "trajetoria").x).toEqual([0, 1]);
+    expect(orbit.data.find((trace) => trace.name === "trajetória").x).toEqual([0, 1]);
     expect(potential.layout.shapes.map((shape) => shape.x0)).toEqual([2, 3]);
   });
 
@@ -135,7 +137,7 @@ describe("simulacao classica atomica", () => {
       yanchor: "top",
       bgcolor: "rgba(0,0,0,0)",
       borderwidth: 0,
-      font: { size: 11, color: "#e5e7eb" },
+      font: { size: 11, color: "#e9ddd1" },
       itemsizing: "constant",
       itemwidth: 30,
     });
@@ -147,7 +149,7 @@ describe("simulacao classica atomica", () => {
       yanchor: "top",
       bgcolor: "rgba(0,0,0,0)",
       borderwidth: 0,
-      font: { size: 11, color: "#e5e7eb" },
+      font: { size: 11, color: "#e9ddd1" },
     });
 
     for (const plot of [potential, orbit]) {
@@ -155,13 +157,41 @@ describe("simulacao classica atomica", () => {
       expect(plot.layout.legend.x).toBeLessThanOrEqual(1);
       expect(plot.layout.legend.y).toBeGreaterThanOrEqual(0);
       expect(plot.layout.legend.y).toBeLessThanOrEqual(1);
-      expect(plot.layout.margin).toEqual({ l: 48, r: 14, t: 46, b: 42 });
+      expect(plot.layout.margin).toEqual({ l: 48, r: 14, t: 32, b: 42 });
       expect(plot.layout.xaxis.automargin).toBe(true);
       expect(plot.layout.yaxis.automargin).toBe(true);
     }
 
     expect(potential.data.map((trace) => trace.name)).toEqual(expect.arrayContaining(["U_eff(r)", "Ebar", "extremos"]));
-    expect(orbit.data.map((trace) => trace.name)).toEqual(["trajetoria", "inicio", "fim", "BH"]);
+    expect(orbit.data.map((trace) => trace.name)).toEqual(["trajetória", "início", "fim", "BH"]);
+  });
+
+  it("dá títulos aos eixos no formato do Plotly 3 e mantém a linha de energia dentro da escala", async () => {
+    render(<App />);
+    await waitForInitialSimulation();
+
+    const potential = readPlot("potential-plot");
+    const orbit = readPlot("orbit-plot");
+    expect(potential.layout.xaxis.title).toEqual({ text: "r" });
+    expect(potential.layout.yaxis.title).toEqual({ text: "U_eff" });
+    expect(orbit.layout.xaxis.title).toEqual({ text: "x" });
+    expect(orbit.layout.yaxis.title).toEqual({ text: "y" });
+
+    const energy = potential.data.find((trace) => trace.name === "Ebar").y[0];
+    const [bottom, top] = potential.layout.yaxis.range;
+    expect(energy).toBe(1.05);
+    expect(bottom).toBeLessThan(energy);
+    expect(top).toBeGreaterThan(energy);
+
+    // Horizonte em preto com um brilho âmbar em volta, mais forte perto da borda.
+    const glow = orbit.layout.shapes.filter((shape) => shape.line?.width === 0);
+    expect(glow.length).toBeGreaterThan(0);
+    glow.forEach((shape) => {
+      expect(shape).toMatchObject({ type: "circle", layer: "below" });
+      expect(shape.fillcolor).toMatch(/^rgba\(255, 158, 69, 0\.\d+\)$/);
+      expect(shape.x1).toBeGreaterThan(2);
+    });
+    expect(orbitOutlines(orbit)[0]).toMatchObject({ x1: 2, fillcolor: "#000000", layer: "below" });
   });
 
   it("apresenta um resumo clássico legível sem perder os dados técnicos aplicados", async () => {
@@ -297,7 +327,7 @@ describe("simulacao classica atomica", () => {
     expect(numberInput(/Massa do buraco negro/).value).toBe("2");
     expect(screen.getByTestId("potential-plot").dataset.plot).toBe(plotBefore);
     expect(readPlot("potential-plot").layout.shapes.map((shape) => shape.x0)).toEqual([2, 3]);
-    expect(readPlot("orbit-plot").layout.shapes.map((shape) => shape.x1)).toEqual([2, 3]);
+    expect(orbitOutlines(readPlot("orbit-plot")).map((shape) => shape.x1)).toEqual([2, 3]);
     expect(simulateOrbit).toHaveBeenCalledTimes(1);
     expect(fetchVeff).toHaveBeenCalledTimes(1);
   });
@@ -415,7 +445,7 @@ describe("simulacao classica atomica", () => {
     });
     await waitFor(() => expect(readPlot("potential-plot").layout.uirevision).toBe(2));
     expect(readPlot("potential-plot").data.find((trace) => trace.name === "Ebar").y).toEqual([1.5, 1.5, 1.5]);
-    expect(readPlot("orbit-plot").data.find((trace) => trace.name === "trajetoria").x).toEqual([0, 40]);
+    expect(readPlot("orbit-plot").data.find((trace) => trace.name === "trajetória").x).toEqual([0, 40]);
     expect(screen.getByTestId("applied-metadata").textContent).toContain("Ebar = 1.500");
     expect(screen.queryByTestId("pending-changes")).toBeNull();
   });
@@ -443,7 +473,7 @@ describe("simulacao classica atomica", () => {
     expect(potential.layout.yaxis.range).toBeUndefined();
     expect(potential.layout.shapes.map((shape) => shape.x0)).toEqual([4, 6]);
     expect(screen.getByTestId("applied-metadata").textContent).toContain("b_crit ~= 10.392");
-    expect(screen.getByText("Foton", { selector: ".info-badge" })).toBeTruthy();
+    expect(screen.getByText("Fóton", { selector: ".info-badge" })).toBeTruthy();
   });
 
   it("usa um unico snapshot e aplica potencial, orbita e metadados somente apos ambos terem sucesso", async () => {
@@ -521,9 +551,9 @@ describe("simulacao classica atomica", () => {
     expect(appliedPotential.data.find((trace) => trace.name === "U_eff(r)").y).toEqual([20, 20.1, 20.2]);
     expect(appliedPotential.data.find((trace) => trace.name === "Ebar").y).toEqual([1.2, 1.2, 1.2]);
     expect(appliedPotential.data.some((trace) => trace.name === "extremos")).toBe(false);
-    expect(readPlot("orbit-plot").data.find((trace) => trace.name === "trajetoria").x).toEqual([0, 20]);
+    expect(readPlot("orbit-plot").data.find((trace) => trace.name === "trajetória").x).toEqual([0, 20]);
     expect(appliedPotential.layout.shapes.map((shape) => shape.x0)).toEqual([4, 6]);
-    expect(readPlot("orbit-plot").layout.shapes.map((shape) => shape.x1)).toEqual([4, 6]);
+    expect(orbitOutlines(readPlot("orbit-plot")).map((shape) => shape.x1)).toEqual([4, 6]);
     expect(readPlot("orbit-plot").layout.uirevision).toBe(2);
     expect(screen.getByTestId("applied-metadata").textContent).toContain("phi_max = 50.265");
     expect(screen.getByTestId("applied-metadata").textContent).toContain("turns = 8");
@@ -684,7 +714,7 @@ describe("simulacao classica atomica", () => {
     expect(screen.getByTestId("pending-changes")).toBeTruthy();
   });
 
-  it("Restaurar padrao muda apenas os campos e so aplica os padroes apos Gerar", async () => {
+  it("Restaurar padrão muda apenas os campos e so aplica os padroes apos Gerar", async () => {
     render(<App />);
     await waitForInitialSimulation();
     openClassicAdvanced();
@@ -715,7 +745,7 @@ describe("simulacao classica atomica", () => {
     expect(useEnergyCheckbox.checked).toBe(false);
     expect(autoRangeCheckbox.checked).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: /Restaurar padrao/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Restaurar padrão/i }));
 
     expect(numberInput(/Massa do buraco negro/).value).toBe("1");
     expect(screen.getByLabelText(/Tipo de partícula/).value).toBe("massive");
@@ -735,9 +765,9 @@ describe("simulacao classica atomica", () => {
 
     fireEvent.click(generateButton());
     await waitFor(() => expect(readPlot("potential-plot").layout.shapes[0].x0).toBe(2));
-    expect(readPlot("orbit-plot").layout.shapes[0].x1).toBe(2);
+    expect(orbitOutlines(readPlot("orbit-plot"))[0].x1).toBe(2);
     expect(readPlot("potential-plot").data.find((trace) => trace.name === "U_eff(r)").y).toEqual([1, 1.1, 1.2]);
-    expect(readPlot("orbit-plot").data.find((trace) => trace.name === "trajetoria").x).toEqual([0, 1]);
+    expect(readPlot("orbit-plot").data.find((trace) => trace.name === "trajetória").x).toEqual([0, 1]);
     expect(screen.getByTestId("potential-plot").dataset.plot).not.toBe(potentialNonDefault);
     expect(screen.getByTestId("orbit-plot").dataset.plot).not.toBe(orbitNonDefault);
     expect(simulateOrbit).toHaveBeenCalledTimes(callsAfterNonDefault + 1);
@@ -770,7 +800,7 @@ describe("simulacao classica atomica", () => {
     fireEvent.change(numberInput(/Massa do buraco negro/), { target: { value: "0" } });
     fireEvent.click(generateButton());
 
-    await waitFor(() => expect(screen.getAllByText(/Massa central invalida/)).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText(/Massa central inválida/)).toHaveLength(2));
     expect(simulateOrbit).toHaveBeenCalledTimes(1);
     expect(fetchVeff).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("potential-plot").dataset.plot).toBe(potentialBefore);

@@ -252,8 +252,87 @@ describe("simulação do modelo não comutativo", () => {
       b: 5,
       r_min: 0.05,
       r_max: 12,
-      n: 50000,
+      n: 5000,
     });
+  });
+
+  it("só faz a simulação inicial quando autoRun fica verdadeiro, e uma única vez", async () => {
+    function AutoRunProbe({ autoRun }) {
+      useLegacyNcSimulation({ autoRun });
+      return null;
+    }
+
+    const { rerender } = render(<AutoRunProbe autoRun={false} />);
+    await act(async () => {});
+    expect(apiMocks.orbit).not.toHaveBeenCalled();
+    expect(apiMocks.potential).not.toHaveBeenCalled();
+
+    rerender(<AutoRunProbe autoRun />);
+    await waitFor(() => {
+      expect(apiMocks.orbit).toHaveBeenCalledTimes(1);
+      expect(apiMocks.potential).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(<AutoRunProbe autoRun={false} />);
+    rerender(<AutoRunProbe autoRun />);
+    await act(async () => {});
+    expect(apiMocks.orbit).toHaveBeenCalledTimes(1);
+    expect(apiMocks.potential).toHaveBeenCalledTimes(1);
+  });
+
+  it("mostra que está calculando nos gráficos NC enquanto ainda não há dados", () => {
+    render(
+      <>
+        <LegacyNcPotentialPlot legacyVeff={null} loading plotTheme={plotTheme} baseLayout={baseLayout} axisBase={axisBase} />
+        <LegacyNcOrbitPlot legacyTraj={null} loading plotTheme={plotTheme} baseLayout={baseLayout} axisBase={axisBase} />
+      </>,
+    );
+
+    expect(screen.getByText("Calculando potencial…")).toBeTruthy();
+    expect(screen.getByText("Calculando trajetória…")).toBeTruthy();
+  });
+
+  it("enquadra o poço e a linha de energia sem deixar a parede perto de r = 0 achatar a escala", () => {
+    const r = Array.from({ length: 2000 }, (_, index) => 0.05 + index * 0.012);
+    const V = r.map((radius) => {
+      const u = 1 / radius;
+      return -u + 0.5 * u ** 2 - u ** 3 + 0.569 * u ** 4;
+    });
+    const base = potentialResult();
+    const legacyVeff = {
+      ...base,
+      r,
+      V_eff: V,
+      meta: { ...base.meta, critical_points: { maxima: [], minima: [{ r: 0.8, V_eff: -1.03 }] } },
+    };
+    render(<LegacyNcPotentialPlot legacyVeff={legacyVeff} plotTheme={plotTheme} baseLayout={baseLayout} axisBase={axisBase} />);
+
+    const { layout } = readLegacyPlot("legacy-potential-plot");
+    const [bottom, top] = layout.yaxis.range;
+    expect(bottom).toBeLessThan(-1.03);
+    expect(top).toBeGreaterThan(0.1);
+    expect(top).toBeLessThan(1);
+    expect(layout.xaxis.title).toEqual({ text: "r" });
+    expect(layout.yaxis.title).toEqual({ text: "V_eff(r)" });
+    // O rótulo começa na linha tracejada da concentração de massa, para não ser cortado à esquerda.
+    expect(layout.annotations[0]).toMatchObject({ x: layout.shapes[1].x0, xanchor: "left" });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar poço completo" }));
+    const fullRange = readLegacyPlot("legacy-potential-plot").layout.yaxis.range;
+    expect(fullRange[1]).toBeGreaterThan(Math.max(...V));
+  });
+
+  it("limita os pontos desenhados do potencial e usa só as pontas na linha de energia", () => {
+    const r = Array.from({ length: 20000 }, (_, index) => 0.05 + index * 0.001);
+    const legacyVeff = { ...potentialResult(), r, V_eff: r.map((radius) => -1 / radius) };
+    render(<LegacyNcPotentialPlot legacyVeff={legacyVeff} plotTheme={plotTheme} baseLayout={baseLayout} axisBase={axisBase} />);
+
+    const { layout, traces } = readLegacyPlot("legacy-potential-plot");
+    expect(traces[0].x.length).toBeLessThanOrEqual(5000);
+    expect(traces[0].x.at(-1)).toBe(r.at(-1));
+    expect(traces[1].x).toEqual([r[0], r.at(-1)]);
+    expect(traces[1].y).toEqual([0.1, 0.1]);
+    expect(layout.xaxis.range).toEqual([0, r.at(-1)]);
   });
 
   it("resume os valores NC aplicados e inclui o motivo de término quando disponível", async () => {
@@ -272,7 +351,7 @@ describe("simulação do modelo não comutativo", () => {
     );
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ theta: 0.06, radius: 16 }));
     setNumberField(/^Parâmetro de não comutatividade/, 0.06);
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
 
     await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(2));
     summary = screen.getByTestId("legacy-applied-metadata");
@@ -321,7 +400,7 @@ describe("simulação do modelo não comutativo", () => {
       expect(plot.layout.yaxis.automargin).toBe(true);
     }
 
-    expect(potential.traces.map((trace) => trace.name)).toEqual(["V_eff NC", "E", "maximos", "minimos"]);
+    expect(potential.traces.map((trace) => trace.name)).toEqual(["V_eff NC", "E", "máximos", "mínimos"]);
     expect(potential.layout.annotations[0].text).toBe("Concentração máxima");
     expect(orbit.traces.map((trace) => trace.name)).toEqual(["Trajetória NC", "Concentração máxima", "Centro"]);
     expect(orbit.traces.some((trace) => trace.type === "heatmap" || trace.name === "rho_theta")).toBe(false);
@@ -347,7 +426,7 @@ describe("simulação do modelo não comutativo", () => {
       expect(shape.layer).toBe("below");
       expect(shape.x0).toBe(-shape.x1);
       expect(shape.y0).toBe(-shape.y1);
-      expect(shape.fillcolor).toMatch(/^rgba\(56, 189, 248, 0\.\d+\)$/);
+      expect(shape.fillcolor).toMatch(/^rgba\(255, 158, 69, 0\.\d+\)$/);
     });
     expect(orbit.layout.shapes).toEqual(
       expect.arrayContaining([
@@ -459,7 +538,7 @@ describe("simulação do modelo não comutativo", () => {
     apiMocks.orbit.mockResolvedValueOnce(orbitResult({ radius: 31 }));
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ radius: 31 }));
     closeLegacyAdvanced();
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
     await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(2));
     expect(apiMocks.orbit.mock.calls[1][0]).toMatchObject({ rst: 31, norbit: 50 });
     expect(apiMocks.potential.mock.calls[1][0]).toMatchObject({ rst: 31 });
@@ -472,7 +551,7 @@ describe("simulação do modelo não comutativo", () => {
     apiMocks.orbit.mockResolvedValueOnce(orbitResult({ radius: 12 }));
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ radius: 12 }));
     closeLegacyAdvanced();
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
     await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(3));
     expect(apiMocks.orbit.mock.calls[2][0]).not.toHaveProperty("rst");
     expect(apiMocks.orbit.mock.calls[2][0]).toHaveProperty("norbit", 50);
@@ -500,7 +579,7 @@ describe("simulação do modelo não comutativo", () => {
     apiMocks.orbit.mockResolvedValueOnce(orbitResult({ particle: "photon", E: 0.31, L: 2.2, b: 8, radius: 40 }));
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ particle: "photon", E: 0.31, L: 2.2, b: 8, radius: 40 }));
     closeLegacyAdvanced();
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
 
     await waitFor(() => expect(apiMocks.potential).toHaveBeenCalledTimes(2));
     expect(apiMocks.orbit.mock.calls[1][0]).toEqual({
@@ -523,7 +602,7 @@ describe("simulação do modelo não comutativo", () => {
       b: 8,
       r_min: 0.05,
       r_max: 40,
-      n: 50000,
+      n: 5000,
     });
     expect(apiMocks.orbit.mock.calls[1][0]).not.toHaveProperty("rst");
     expect(apiMocks.potential.mock.calls[1][0]).not.toHaveProperty("rst");
@@ -570,7 +649,7 @@ describe("simulação do modelo não comutativo", () => {
     apiMocks.orbit.mockImplementationOnce(() => nextOrbit.promise);
     apiMocks.potential.mockImplementationOnce(() => nextPotential.promise);
 
-    const generateButton = screen.getByRole("button", { name: "Gerar simulacao" });
+    const generateButton = screen.getByRole("button", { name: "Gerar simulação" });
     const oldOrbitX = screen.getByTestId("legacy-orbit-plot").getAttribute("data-primary-x");
     const oldPotentialX = screen.getByTestId("legacy-potential-plot").getAttribute("data-primary-x");
     fireEvent.click(generateButton);
@@ -611,7 +690,7 @@ describe("simulação do modelo não comutativo", () => {
       b: 5,
       r_min: 0.05,
       r_max: 18,
-      n: 50000,
+      n: 5000,
     });
 
     await act(async () => {
@@ -621,7 +700,7 @@ describe("simulação do modelo não comutativo", () => {
 
     await waitFor(() => {
       expect(parameterCard?.getAttribute("aria-busy")).toBe("false");
-      expect(screen.getByRole("button", { name: "Gerar simulacao" }).disabled).toBe(false);
+      expect(screen.getByRole("button", { name: "Gerar simulação" }).disabled).toBe(false);
       expect(screen.getByTestId("legacy-orbit-plot").getAttribute("data-primary-x")).toBe("[18,17]");
       expect(screen.getByTestId("legacy-potential-plot").getAttribute("data-primary-x")).toBe("[0.05,18]");
     });
@@ -664,7 +743,7 @@ describe("simulação do modelo não comutativo", () => {
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ particle: "photon", radius: 50 }));
     openLegacyAdvanced();
     fireEvent.click(screen.getByRole("button", { name: "Carregar exemplo de fóton" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
 
     await waitFor(() => {
       expect(apiMocks.potential).toHaveBeenCalledTimes(2);
@@ -690,13 +769,13 @@ describe("simulação do modelo não comutativo", () => {
       b: 5,
       r_min: 0.05,
       r_max: 50,
-      n: 50000,
+      n: 5000,
     });
 
     const fullWell = screen.getByRole("checkbox", { name: "Mostrar poço completo" });
     fireEvent.click(fullWell);
     expect(fullWell.checked).toBe(true);
-    expect(screen.getByText("Escala completa: minimo e maximo reais da curva.")).toBeTruthy();
+    expect(screen.getByText(/^Escala completa: mínimo e máximo reais da curva/)).toBeTruthy();
   });
 
   it("mostra falha da órbita, ainda solicita o potencial e preserva o último par válido", async () => {
@@ -709,7 +788,7 @@ describe("simulação do modelo não comutativo", () => {
     apiMocks.potential.mockResolvedValueOnce(potentialResult({ theta: 0.06, radius: 16 }));
     setNumberField(/^Parâmetro de não comutatividade/, 0.06);
 
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Órbita não comutativa: serviço orbital indisponível");
@@ -720,7 +799,7 @@ describe("simulação do modelo não comutativo", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Parâmetros" }).closest("article")?.textContent).toContain(
       "rst = 12.000",
     );
-    expect(screen.getByRole("button", { name: "Gerar simulacao" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Gerar simulação" }).disabled).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Ocultar parâmetros" }));
     expect(screen.getByRole("alert").textContent).toContain("serviço orbital indisponível");
@@ -736,7 +815,7 @@ describe("simulação do modelo não comutativo", () => {
     apiMocks.potential.mockRejectedValueOnce(new Error("serviço de potencial indisponível"));
     setNumberField(/^Parâmetro de não comutatividade/, 0.07);
 
-    fireEvent.click(screen.getByRole("button", { name: "Gerar simulacao" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gerar simulação" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Potencial não comutativo: serviço de potencial indisponível");
@@ -745,6 +824,6 @@ describe("simulação do modelo não comutativo", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Parâmetros" }).closest("article")?.textContent).toContain(
       "rst = 12.000",
     );
-    expect(screen.getByRole("button", { name: "Gerar simulacao" }).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Gerar simulação" }).disabled).toBe(false);
   });
 });
