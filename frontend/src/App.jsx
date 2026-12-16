@@ -37,7 +37,7 @@ export default function App() {
   const classicPanelCollapsed = panelOverrides.classic ?? isMobileLayout;
   const legacyPanelCollapsed = panelOverrides.legacy ?? isMobileLayout;
   const schwarzschild = useSchwarzschildSimulation();
-  const legacy = useLegacyNcSimulation();
+  const legacy = useLegacyNcSimulation({ autoRun: activeMode === "legacy" });
 
   const toggleParameterPanel = (mode) => {
     setPanelOverrides((current) => ({
@@ -58,14 +58,22 @@ export default function App() {
     return () => document.body.classList.remove("dark-mode");
   }, []);
 
+  // Mesma paleta do index.css: curvas em âmbar, linha de energia em dourado,
+  // pontos críticos em brasa. O horizonte é um disco preto com um brilho âmbar
+  // em volta, como a sombra de um buraco negro cercada pelo disco de acreção.
   const plotTheme = useMemo(() => {
     return {
-      paper: "#0f172a",
-      plot: "#0b1120",
-      grid: "#1e293b",
-      text: "#e5e7eb",
-      accent: "#38bdf8",
-      horizonFill: "rgba(56,189,248,0.12)",
+      paper: "#1c1511",
+      plot: "#140f0c",
+      grid: "#2e231c",
+      text: "#e9ddd1",
+      muted: "#a8978a",
+      accent: "#ffb066",
+      energy: "#ffe2a6",
+      marker: "#ff6b3d",
+      horizonCore: "#000000",
+      horizonFill: "rgba(255,158,69,0.08)",
+      glowRgb: "255, 158, 69",
     };
   }, []);
 
@@ -74,10 +82,16 @@ export default function App() {
       paper_bgcolor: plotTheme.paper,
       plot_bgcolor: plotTheme.plot,
       font: {
-        family: "Roboto, sans-serif",
+        family: "'IBM Plex Sans', system-ui, sans-serif",
         color: plotTheme.text,
         ...(isMobileLayout ? { size: 11 } : {}),
       },
+      hoverlabel: {
+        bgcolor: "#261d17",
+        bordercolor: "#3a2d25",
+        font: { family: "'IBM Plex Sans', system-ui, sans-serif", color: plotTheme.text },
+      },
+      modebar: { bgcolor: "rgba(0,0,0,0)", color: plotTheme.muted, activecolor: plotTheme.accent },
       ...(isMobileLayout
         ? {
             autosize: true,
@@ -85,9 +99,9 @@ export default function App() {
           }
         : {
             height: 440,
-            margin: { l: 48, r: 14, t: 46, b: 42 },
+            margin: { l: 48, r: 14, t: 32, b: 42 },
           }),
-      colorway: [plotTheme.accent, "#4f8cc9", "#10b981"],
+      colorway: [plotTheme.accent, plotTheme.energy, plotTheme.marker],
     }),
     [isMobileLayout, plotTheme],
   );
@@ -95,10 +109,11 @@ export default function App() {
   const axisBase = useMemo(
     () => ({
       gridcolor: plotTheme.grid,
-      zerolinecolor: plotTheme.grid,
-      linecolor: plotTheme.grid,
-      tickfont: { color: plotTheme.text, ...(isMobileLayout ? { size: 10 } : {}) },
-      titlefont: { color: plotTheme.text, ...(isMobileLayout ? { size: 11 } : {}) },
+      zerolinecolor: "#3a2d25",
+      linecolor: "#3a2d25",
+      tickfont: { color: plotTheme.muted, ...(isMobileLayout ? { size: 10 } : {}) },
+      // O título de cada eixo herda cor e tamanho de baseLayout.font. No Plotly 3
+      // ele precisa ser { text }: a forma antiga (string) e `titlefont` são ignoradas.
       automargin: true,
     }),
     [isMobileLayout, plotTheme],
@@ -110,8 +125,10 @@ export default function App() {
       data-mobile-layout={isMobileLayout ? "true" : "false"}
       data-orientation={isLandscape ? "landscape" : "portrait"}
     >
-      <AppHeader />
-      <ModeTabs activeMode={activeMode} onChange={setActiveMode} />
+      <div className="app-bar">
+        <AppHeader />
+        <ModeTabs activeMode={activeMode} onChange={setActiveMode} />
+      </div>
 
       {activeMode === "classic" ? (
         <SimulationLayout
@@ -195,6 +212,7 @@ export default function App() {
           potential={
             <LegacyNcPotentialPlot
               legacyVeff={legacy.legacyVeff}
+              loading={legacy.legacyPotentialLoading}
               resizeKey={`${legacyPanelCollapsed}-${isLandscape}`}
               plotTheme={plotTheme}
               baseLayout={baseLayout}
@@ -204,6 +222,7 @@ export default function App() {
           orbit={
             <LegacyNcOrbitPlot
               legacyTraj={legacy.legacyTraj}
+              loading={legacy.legacyOrbitLoading}
               resizeKey={`${legacyPanelCollapsed}-${isLandscape}`}
               plotTheme={plotTheme}
               baseLayout={baseLayout}

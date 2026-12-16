@@ -3,12 +3,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("react-plotly.js", () => ({
-  default: ({ layout }) => <div data-testid="plotly-plot" aria-label={layout?.title ?? "Gráfico"} />,
-}));
-
-vi.mock("plotly.js/dist/plotly", () => ({
-  default: { Plots: { resize: vi.fn() } },
+vi.mock("./lib/plotly", () => ({
+  Plotly: { Plots: { resize: vi.fn() } },
+  Plot: ({ layout }) => <div data-testid="plotly-plot" aria-label={layout?.title ?? "Gráfico"} />,
 }));
 
 vi.mock("./hooks/useSchwarzschildSimulation", () => ({

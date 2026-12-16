@@ -17,6 +17,19 @@ def test_health_ok() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_large_responses_are_gzip_compressed() -> None:
+    payload = {"particle": "massive", "L": 4.2, "r_min": 2.05, "r_max": 50.0, "n": 2000}
+
+    compressed = client.post("/veff", json=payload, headers={"Accept-Encoding": "gzip"})
+    plain = client.post("/veff", json=payload, headers={"Accept-Encoding": "identity"})
+
+    assert compressed.status_code == 200
+    assert compressed.headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in plain.headers
+    assert compressed.json() == plain.json()
+    assert int(compressed.headers["content-length"]) < len(plain.content) / 2
+
+
 def test_simulate_success() -> None:
     response = client.post(
         "/simulate",

@@ -11,12 +11,9 @@ const plotlyMocks = vi.hoisted(() => ({
   render: vi.fn(),
 }));
 
-vi.mock("plotly.js/dist/plotly", () => ({
-  default: { Plots: { resize: plotlyMocks.resize } },
-}));
-
-vi.mock("react-plotly.js", () => ({
-  default: (props) => {
+vi.mock("../lib/plotly", () => ({
+  Plotly: { Plots: { resize: plotlyMocks.resize } },
+  Plot: (props) => {
     plotlyMocks.render(props);
 
     let initializerRef = plotlyMocks.initializerRefs.get(props.onInitialized);
@@ -309,7 +306,7 @@ describe("ResponsivePlot", () => {
         yanchor: "bottom",
         font: { size: 10 },
         itemwidth: 30,
-        maxheight: 0.32,
+        maxheight: 0.5,
       },
     });
     expect(compactProps.layout).not.toHaveProperty("height");

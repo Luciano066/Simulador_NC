@@ -33,7 +33,7 @@ describe("buildMassGlowShapes", () => {
       expect(shape.y0).toBe(-shape.y1);
       expect(shape.x0).toBe(shape.y0);
       expect(shape.x1).toBe(shape.y1);
-      expect(shape.fillcolor).toMatch(/^rgba\(56, 189, 248, 0\.\d+\)$/);
+      expect(shape.fillcolor).toMatch(/^rgba\(255, 158, 69, 0\.\d+\)$/);
     });
 
     const radii = glow.map((shape) => shape.x1);

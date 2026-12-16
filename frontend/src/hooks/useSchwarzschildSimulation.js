@@ -56,13 +56,13 @@ function validatePreparedSimulation(prepared) {
   let commonError = "";
 
   if (!Number.isFinite(params.M) || params.M <= 0) {
-    commonError = "Massa central invalida. Use M > 0.";
+    commonError = "Massa central inválida. Use M > 0.";
   } else if (!Number.isFinite(params.L) || params.L <= 0) {
-    commonError = "Momento angular invalido. Use L > 0.";
+    commonError = "Momento angular inválido. Use L > 0.";
   } else if (prepared.energyParamInvalid || !Number.isFinite(prepared.energySentToApi)) {
-    commonError = "Energia invalida. Para corpos massivos, use Ebar >= -0.5.";
+    commonError = "Energia inválida. Para corpos massivos, use Ebar > -0.5.";
   } else if (prepared.energySentToApi <= 0) {
-    commonError = "Energia invalida. Use E > 0.";
+    commonError = "Energia inválida. Use E > 0.";
   }
 
   if (commonError) {
@@ -73,21 +73,21 @@ function validatePreparedSimulation(prepared) {
   let potential = "";
 
   if (!Number.isFinite(params.r0) || params.r0 <= prepared.horizon) {
-    orbit = `Raio inicial invalido. Use r0 > 2M (${prepared.horizon.toFixed(3)}).`;
+    orbit = `Raio inicial inválido. Use r0 > 2M (${prepared.horizon.toFixed(3)}).`;
   } else if (!Number.isFinite(prepared.phiMax) || prepared.phiMax <= 0) {
-    orbit = "Numero de voltas invalido. Use um valor entre 1 e 20.";
+    orbit = "Número de voltas inválido. Use um valor entre 1 e 20.";
   } else if (!Number.isFinite(params.n) || params.n < 100) {
-    orbit = "Numero de pontos da orbita invalido. Use n >= 100.";
+    orbit = "Número de pontos da órbita inválido. Use n >= 100.";
   }
 
   if (!Number.isFinite(params.n_veff) || params.n_veff < 10) {
-    potential = "Numero de pontos do potencial invalido. Use n_veff >= 10.";
+    potential = "Número de pontos do potencial inválido. Use n_veff >= 10.";
   } else if (
     !Number.isFinite(prepared.radialRange.rMin) ||
     !Number.isFinite(prepared.radialRange.rMax) ||
     prepared.radialRange.rMax <= prepared.radialRange.rMin
   ) {
-    potential = "Intervalo de r invalido. Ajuste r_min/r_max.";
+    potential = "Intervalo de r inválido. Ajuste r_min/r_max.";
   }
 
   return { orbit, potential };
@@ -274,12 +274,12 @@ export function useSchwarzschildSimulation() {
         orbit: orbitOutcome.ok
           ? orbitValid
             ? ""
-            : "Resposta invalida recebida ao calcular orbita."
-          : toFriendlyErrorMessage(orbitOutcome.error, API_BASE_URL, "Falha ao calcular orbita."),
+            : "Resposta inválida recebida ao calcular órbita."
+          : toFriendlyErrorMessage(orbitOutcome.error, API_BASE_URL, "Falha ao calcular órbita."),
         potential: potentialOutcome.ok
           ? potentialValid
             ? ""
-            : "Resposta invalida recebida ao calcular potencial."
+            : "Resposta inválida recebida ao calcular potencial."
           : toFriendlyErrorMessage(potentialOutcome.error, API_BASE_URL, "Falha ao calcular potencial."),
       });
       setLoading(IDLE_LOADING);

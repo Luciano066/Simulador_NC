@@ -41,7 +41,6 @@ export function LegacyNcParameterPanel({
       <div className="programa">
         <div className="card-title-row">
           <div>
-            <p className="eyebrow">Entrada</p>
             <h3 className="card-heading">Parâmetros</h3>
           </div>
           <div className="panel-header-actions">
@@ -355,10 +354,10 @@ export function LegacyNcParameterPanel({
                 disabled={loading}
                 className="click primary-action"
               >
-                {loading ? "Calculando..." : "Gerar simulacao"}
+                {loading ? "Calculando..." : "Gerar simulação"}
               </button>
               <button type="button" onClick={resetLegacyDefaults} disabled={loading} className="click secondary-action">
-                Restaurar padrao
+                Restaurar padrão
               </button>
             </div>
           )}
@@ -410,7 +409,7 @@ export function LegacyNcParameterPanel({
               <p className="technical-details-copy">
                 theta = <strong>{Number.isFinite(appliedTheta) ? Number(appliedTheta).toFixed(6) : "-"}</strong>
                 {" | "}rst = <strong>{Number.isFinite(rst) ? Number(rst).toFixed(3) : "auto"}</strong>
-                {Number.isFinite(energy) ? <>{" | "}nivel = <strong>{Number(energy).toFixed(6)}</strong></> : null}
+                {Number.isFinite(energy) ? <>{" | "}nível = <strong>{Number(energy).toFixed(6)}</strong></> : null}
                 {terminationReason ? <>{" | "}fim: <strong>{terminationReason}</strong></> : null}
               </p>
             </details>

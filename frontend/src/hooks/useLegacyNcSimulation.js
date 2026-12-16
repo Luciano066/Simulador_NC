@@ -20,7 +20,7 @@ const PRESETS = {
     capture_radius: 2.0,
     n: 5000,
     r_min: 0.05,
-    n_veff: 50000,
+    n_veff: 5000,
   },
   photon: {
     metric: "nc-legacy",
@@ -35,7 +35,7 @@ const PRESETS = {
     capture_radius: 2.0,
     n: 2000,
     r_min: 0.05,
-    n_veff: 50000,
+    n_veff: 5000,
   },
 };
 
@@ -128,13 +128,13 @@ function validateLegacyParams(params) {
   let commonError = "";
 
   if (!Number.isFinite(params.theta) || params.theta <= 0) {
-    commonError = "Theta invalido. Use theta > 0.";
+    commonError = "Theta inválido. Use theta > 0.";
   } else if (!Number.isFinite(params.L) || params.L <= 0) {
-    commonError = "Momento angular invalido. Use L > 0.";
+    commonError = "Momento angular inválido. Use L > 0.";
   } else if (!Number.isFinite(params.b) || params.b <= 0) {
-    commonError = "Parametro de impacto invalido. Use b > 0.";
+    commonError = "Parâmetro de impacto inválido. Use b > 0.";
   } else if (!params.auto_rst && (!Number.isFinite(params.rst) || params.rst <= 0)) {
-    commonError = "rst invalido. Use rst > 0 ou ative rst automatico.";
+    commonError = "rst inválido. Use rst > 0 ou ative rst automático.";
   }
 
   if (commonError) return { orbit: commonError, potential: commonError };
@@ -143,19 +143,19 @@ function validateLegacyParams(params) {
   let potential = "";
 
   if (!Number.isFinite(params.E)) {
-    orbit = "Energia invalida.";
+    orbit = "Energia inválida.";
   } else if (!Number.isFinite(params.norbit) || params.norbit <= 0) {
-    orbit = "norbit invalido. Use norbit > 0.";
+    orbit = "norbit inválido. Use norbit > 0.";
   } else if (!Number.isFinite(params.capture_radius) || params.capture_radius <= 0) {
-    orbit = "Raio de captura invalido. Use capture_radius > 0.";
+    orbit = "Raio de captura inválido. Use capture_radius > 0.";
   } else if (!Number.isInteger(params.n) || params.n < 100) {
-    orbit = "Numero de pontos da orbita invalido. Use um inteiro n >= 100.";
+    orbit = "Número de pontos da órbita inválido. Use um inteiro n >= 100.";
   }
 
   if (!Number.isFinite(params.r_min) || params.r_min <= 0) {
-    potential = "r_min invalido. Use r_min > 0.";
+    potential = "r_min inválido. Use r_min > 0.";
   } else if (!Number.isInteger(params.n_veff) || params.n_veff < 10) {
-    potential = "Numero de pontos do potencial invalido. Use um inteiro n_veff >= 10.";
+    potential = "Número de pontos do potencial inválido. Use um inteiro n_veff >= 10.";
   }
 
   return { orbit, potential };
@@ -183,7 +183,14 @@ function sameLegacyParams(left, right) {
   return Object.keys(PRESETS.massive).every((key) => Object.is(left[key], right[key]));
 }
 
-export function useLegacyNcSimulation() {
+/**
+ * Estado e execução da simulação NC.
+ *
+ * `autoRun` controla a simulação inicial: ela só dispara (uma única vez) quando
+ * `autoRun` fica verdadeiro. O App passa `autoRun` apenas com a aba NC aberta,
+ * para não baixar órbita e potencial NC de quem só usa o modo clássico.
+ */
+export function useLegacyNcSimulation({ autoRun = true } = {}) {
   const [legacyParams, setLegacyParams] = useState(() => ({ ...PRESETS.massive }));
   const [legacyResults, setLegacyResults] = useState({ trajectory: null, potential: null });
   const [appliedLegacyParams, setAppliedLegacyParams] = useState(null);
@@ -283,10 +290,10 @@ export function useLegacyNcSimulation() {
   }, [legacyParams]);
 
   useEffect(() => {
-    if (initialRunStartedRef.current) return;
+    if (!autoRun || initialRunStartedRef.current) return;
     initialRunStartedRef.current = true;
     queueMicrotask(() => void runLegacySimulation());
-  }, [runLegacySimulation]);
+  }, [autoRun, runLegacySimulation]);
 
   function resetLegacyDefaults() {
     setLegacyParams({ ...PRESETS.massive });

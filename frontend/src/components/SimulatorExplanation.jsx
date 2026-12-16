@@ -19,7 +19,6 @@ export function SimulatorExplanation() {
         onClick={() => setExpanded((current) => !current)}
       >
         <span>
-          <span className="eyebrow">Guia de leitura</span>
           <span className="explanation-title">Entenda o simulador</span>
         </span>
         <span className="explanation-action">

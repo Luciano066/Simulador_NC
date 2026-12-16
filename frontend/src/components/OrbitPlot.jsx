@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { buildHorizonGlowShapes } from "../utils/ncDensity";
 import { compactInternalLegend, computeRange, downsampleXY } from "../utils/plot";
 import { ResponsivePlot } from "./ResponsivePlot";
 
@@ -7,7 +8,12 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTh
   const xRaw = traj?.x ?? [];
   const yRaw = traj?.y ?? [];
   const { x: xPlot, y: yPlot } = downsampleXY(xRaw, yRaw, 7000);
-  const ranges = computeRange(xPlot, yPlot);
+  // A escala inclui o brilho em volta do horizonte, para ele não sair cortado na borda.
+  const glowRadius = Number.isFinite(simulation?.horizon) ? simulation.horizon * 1.75 : 0;
+  const ranges =
+    xPlot.length > 0
+      ? computeRange([...xPlot, -glowRadius, glowRadius], [...yPlot, -glowRadius, glowRadius])
+      : null;
   const x0 = xPlot?.[0];
   const y0 = yPlot?.[0];
   const xF = xPlot?.[xPlot.length - 1];
@@ -25,7 +31,7 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTh
                 y: yPlot,
                 type: "scatter",
                 mode: "lines",
-                name: "trajetoria",
+                name: "trajetória",
                 line: { color: plotTheme.accent, width: 2 },
               },
               {
@@ -33,8 +39,8 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTh
                 y: Number.isFinite(y0) ? [y0] : [],
                 type: "scatter",
                 mode: "markers",
-                name: "inicio",
-                marker: { size: 8, color: plotTheme.text },
+                name: "início",
+                marker: { size: 8, color: plotTheme.energy ?? plotTheme.text },
               },
               {
                 x: Number.isFinite(xF) ? [xF] : [],
@@ -58,11 +64,12 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTh
               title: "Órbita clássica",
               uirevision: simulation?.generationId ?? "initial-pending",
               legend: compactInternalLegend(plotTheme, "left"),
-              xaxis: { title: "x", range: ranges?.xRange, ...axisBase },
-              yaxis: { title: "y", scaleanchor: "x", range: ranges?.yRange, ...axisBase },
+              xaxis: { title: { text: "x" }, range: ranges?.xRange, ...axisBase },
+              yaxis: { title: { text: "y" }, scaleanchor: "x", range: ranges?.yRange, ...axisBase },
               hovermode: "closest",
               shapes: simulation
                 ? [
+                    ...buildHorizonGlowShapes(simulation.horizon),
                     {
                       type: "circle",
                       xref: "x",
@@ -71,8 +78,9 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTh
                       y0: -simulation.horizon,
                       x1: simulation.horizon,
                       y1: simulation.horizon,
-                      line: { width: 2, dash: "dot", color: plotTheme.accent },
-                      fillcolor: plotTheme.horizonFill,
+                      layer: "below",
+                      line: { width: 1.5, color: plotTheme.accent },
+                      fillcolor: plotTheme.horizonCore ?? plotTheme.horizonFill,
                     },
                     {
                       type: "circle",
@@ -82,7 +90,7 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTh
                       y0: -simulation.photonSphere,
                       x1: simulation.photonSphere,
                       y1: simulation.photonSphere,
-                      line: { width: 1, dash: "dash", color: plotTheme.grid },
+                      line: { width: 1, dash: "dash", color: plotTheme.muted ?? plotTheme.grid },
                     },
                   ]
                 : [],
@@ -97,7 +105,7 @@ export const OrbitPlot = memo(function OrbitPlot({ simulation, resizeKey, plotTh
         )}
 
         <p className="note">
-          Horizonte (2M) sombreado; esfera de fótons (3M) tracejada; início/fim marcados.
+          Horizonte (2M) em preto; esfera de fótons (3M) tracejada; início/fim marcados.
         </p>
       </div>
     </article>
